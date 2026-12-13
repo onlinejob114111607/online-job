@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
-import { orderBy, Timestamp, where } from 'firebase/firestore';
 import {
   businessDayOf,
   localDateHour,
-  paths,
   reservationSchema,
   toMillis,
   zonedTimeToMs,
@@ -12,7 +10,7 @@ import {
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
 import { useNav } from '../store/nav';
-import { useCollection, type WithId } from '../lib/firestore';
+import { orderBy, paths, useCollection, where, type WithId } from '../lib/db';
 import { clock, money } from '../lib/format';
 import { run } from '../lib/run';
 import { Locked } from '../components/Locked';
@@ -51,8 +49,8 @@ function ReservationsInner() {
     paths.reservations(tenantId),
     reservationSchema,
     [
-      where('startAt', '>=', Timestamp.fromMillis(from)),
-      where('startAt', '<', Timestamp.fromMillis(to)),
+      where('startAt', '>=', new Date(from)),
+      where('startAt', '<', new Date(to)),
       orderBy('startAt'),
     ],
     [from],

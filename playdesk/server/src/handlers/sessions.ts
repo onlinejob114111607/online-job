@@ -112,7 +112,16 @@ export function startSession(
         sessionId,
       });
     }
-    await queueCommand(tx, smart, caller.tenantId, input.deviceId, device, 'power_on', sessionId, at);
+    await queueCommand(
+      tx,
+      smart,
+      caller.tenantId,
+      input.deviceId,
+      device,
+      'power_on',
+      sessionId,
+      at,
+    );
     return { sessionId };
   });
 }
@@ -173,7 +182,16 @@ export function transferSession(caller: Caller, input: TransferSessionInput) {
         status: 'busy',
         currentSessionId: input.sessionId,
       });
-      await queueCommand(tx, smart, caller.tenantId, fromId, from.device, 'power_off', input.sessionId, at);
+      await queueCommand(
+        tx,
+        smart,
+        caller.tenantId,
+        fromId,
+        from.device,
+        'power_off',
+        input.sessionId,
+        at,
+      );
       await queueCommand(
         tx,
         smart,
@@ -204,7 +222,16 @@ export function endSession(caller: Caller, input: SessionRefInput) {
       endedBy: caller.uid,
       endedAt: new Date(at),
     });
-    await queueCommand(tx, smart, caller.tenantId, deviceId, device, 'power_off', input.sessionId, at);
+    await queueCommand(
+      tx,
+      smart,
+      caller.tenantId,
+      deviceId,
+      device,
+      'power_off',
+      input.sessionId,
+      at,
+    );
     return { timeChargePiasters: chargePiasters };
   });
 }
@@ -245,7 +272,16 @@ export function cancelSession(caller: Caller, input: CancelSessionInput) {
       currentSessionId: null,
     });
     if (session.status !== 'ended') {
-      await queueCommand(tx, smart, caller.tenantId, deviceId, device, 'power_off', input.sessionId, at);
+      await queueCommand(
+        tx,
+        smart,
+        caller.tenantId,
+        deviceId,
+        device,
+        'power_off',
+        input.sessionId,
+        at,
+      );
     }
     await auditLog(tx, caller, {
       action: 'session.cancel',

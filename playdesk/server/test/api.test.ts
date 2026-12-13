@@ -39,7 +39,10 @@ describe('موجّه الـ API (Edge Function)', () => {
     expect(await anon.json()).toMatchObject({ error: { code: 'unauthenticated' } });
 
     const denied = await call(
-      { name: 'createStaff', input: { displayName: 'x', email: 'x@y.z', password: 'secret123', role: 'cashier' } },
+      {
+        name: 'createStaff',
+        input: { displayName: 'x', email: 'x@y.z', password: 'secret123', role: 'cashier' },
+      },
       cashier,
     );
     expect(denied.status).toBe(403);
@@ -48,7 +51,10 @@ describe('موجّه الـ API (Edge Function)', () => {
   it('مدخلات غير صالحة ← 400 برسالة عربية، وعملية غير معروفة ← 404', async () => {
     const t = await setupTenant();
     const owner = user(t.owner.uid, { role: 'owner', tenantId: t.tenantId, agentId: null });
-    const bad = await call({ name: 'openShift', input: { opId: 'x', openingCashPiasters: 1.5 } }, owner);
+    const bad = await call(
+      { name: 'openShift', input: { opId: 'x', openingCashPiasters: 1.5 } },
+      owner,
+    );
     expect(bad.status).toBe(400);
     const e = (await bad.json()) as { error: { message: string } };
     expect(e.error.message).toContain('بيانات غير صالحة');

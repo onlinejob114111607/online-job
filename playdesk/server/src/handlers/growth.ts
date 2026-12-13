@@ -71,7 +71,8 @@ export async function createBranch(caller: Caller, input: z.output<typeof create
   const rootId = current.parentTenantId ?? caller.tenantId;
   // القفل على المحل الرئيسي يسلسل إنشاء الفروع (حد maxBranches)
   return tenantTx(rootId, async (tx, root) => {
-    const [done] = await tx`select result from ops where tenant_id = ${rootId} and id = ${input.opId}`;
+    const [done] =
+      await tx`select result from ops where tenant_id = ${rootId} and id = ${input.opId}`;
     if (done) return done.result as { tenantId: string };
     if (root.ownerUid !== caller.uid) fail('permission-denied', 'إنشاء الفروع لمالك المحل فقط');
     assertCanOperate(root);
@@ -85,7 +86,8 @@ export async function createBranch(caller: Caller, input: z.output<typeof create
         `باقة ${plan.displayName} تسمح بـ ${plan.limits.maxBranches} فروع فقط`,
       );
     }
-    const types = await tx`select * from device_types where tenant_id = ${rootId} order by sort_order`;
+    const types =
+      await tx`select * from device_types where tenant_id = ${rootId} order by sort_order`;
 
     const branch = await insert(tx, 'tenants', {
       name: input.name,
@@ -147,7 +149,11 @@ export async function switchBranch(caller: Caller, input: SwitchBranchInput) {
     fail('permission-denied', 'هذا الفرع لا يخصك');
   const [t] = await db()`select owner_uid from tenants where id = ${input.tenantId}`;
   if (!t || t.ownerUid !== caller.uid) fail('permission-denied', 'هذا الفرع لا يخصك');
-  await authAdmin().setClaims(caller.uid, { role: 'owner', tenantId: input.tenantId, agentId: null });
+  await authAdmin().setClaims(caller.uid, {
+    role: 'owner',
+    tenantId: input.tenantId,
+    agentId: null,
+  });
   return { tenantId: input.tenantId };
 }
 
@@ -192,7 +198,8 @@ export async function createPaymobCheckout(
     },
   );
 
-  const [profile] = await db()`select display_name, email, phone from profiles where id = ${caller.uid}`;
+  const [profile] =
+    await db()`select display_name, email, phone from profiles where id = ${caller.uid}`;
   try {
     const { checkoutUrl } = await provider.createCheckout({
       tenantId: caller.tenantId,
@@ -235,9 +242,16 @@ export async function handlePaymobNotification(
     return { status: 200, message: 'ignored: not successful' };
 
   return transaction(async (tx) => {
-    const req = await getParsed(tx, 'payment_requests', ref.tenantId, ref.requestId, paymentRequestSchema, {
-      lock: true,
-    });
+    const req = await getParsed(
+      tx,
+      'payment_requests',
+      ref.tenantId,
+      ref.requestId,
+      paymentRequestSchema,
+      {
+        lock: true,
+      },
+    );
     if (!req) return { status: 200, message: 'ignored: unknown request' };
     if (req.method !== 'paymob') return { status: 200, message: 'ignored: method' };
     if (req.status === 'approved') return { status: 200, message: 'already approved' };

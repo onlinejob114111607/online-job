@@ -1,5 +1,4 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { orderBy, where } from 'firebase/firestore';
 import {
   DEFAULT_PLANS,
   deviceSchema,
@@ -8,7 +7,6 @@ import {
   type Plan,
   type PlanFeatures,
   deviceTypeSchema,
-  paths,
   shiftSchema,
   tenantSchema,
   type Device,
@@ -17,7 +15,7 @@ import {
   type Shift,
   type Tenant,
 } from '@playdesk/shared';
-import { useCollection, useDoc, type WithId } from '../lib/firestore';
+import { orderBy, paths, useCollection, useDoc, where, type WithId } from '../lib/db';
 import { useAuth } from './auth';
 
 interface TenantContext {
@@ -49,7 +47,7 @@ export function useTenant(): TenantContext {
 export function TenantProvider({ children, loading }: { children: ReactNode; loading: ReactNode }) {
   const { tenantId, role, user } = useAuth();
   const uid = user?.uid ?? '';
-  const tenant = useDoc(tenantId ? paths.tenant(tenantId) : null, tenantSchema);
+  const tenant = useDoc(paths.tenants(), tenantId, tenantSchema);
   const types = useCollection(tenantId ? paths.deviceTypes(tenantId) : null, deviceTypeSchema, [
     orderBy('sortOrder'),
   ]);
@@ -57,7 +55,7 @@ export function TenantProvider({ children, loading }: { children: ReactNode; loa
     orderBy('sortOrder'),
   ]);
   const planId = tenant.data?.subscription.planId ?? null;
-  const planDoc = useDoc(planId ? paths.plan(planId) : null, planSchema);
+  const planDoc = useDoc(paths.plans(), planId, planSchema);
   const shifts = useCollection(
     tenantId ? paths.shifts(tenantId) : null,
     shiftSchema,

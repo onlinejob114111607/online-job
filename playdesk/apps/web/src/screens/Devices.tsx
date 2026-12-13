@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fixedRemainingMs, paths, sessionSchema } from '@playdesk/shared';
+import { fixedRemainingMs, sessionSchema } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
 import { useQueue } from '../store/queue';
-import { useDocsById } from '../lib/firestore';
+import { paths, useDocsById } from '../lib/db';
 import { useNow } from '../lib/useNow';
 import { beep } from '../lib/beep';
 import { DeviceCard } from '../components/DeviceCard';

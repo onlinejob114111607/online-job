@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { orderBy, where } from 'firebase/firestore';
-import { businessDayOf, expenseSchema, paths, reportRange, toMillis } from '@playdesk/shared';
+import { businessDayOf, expenseSchema, reportRange, toMillis } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection } from '../lib/firestore';
+import { orderBy, paths, useCollection, where } from '../lib/db';
 import { dateTime, money } from '../lib/format';
 import { run } from '../lib/run';
 import {

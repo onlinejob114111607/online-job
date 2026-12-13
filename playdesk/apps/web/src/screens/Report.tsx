@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { limit, orderBy, where } from 'firebase/firestore';
 import {
   buildFullReport,
   businessDayOf,
   expenseSchema,
   invoiceSchema,
   orderSchema,
-  paths,
   reportRange,
   sessionSchema,
   shiftSchema,
@@ -15,7 +13,7 @@ import {
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection } from '../lib/firestore';
+import { limit, orderBy, paths, useCollection, where } from '../lib/db';
 import { dateTime, money } from '../lib/format';
 import { useStaffNames } from '../lib/useStaff';
 import { Card, Field, Segmented, Spinner, Stat, TextInput } from '../components/ui';

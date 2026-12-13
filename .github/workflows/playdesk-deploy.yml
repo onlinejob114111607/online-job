@@ -1,19 +1,24 @@
-# PlayDesk: نشر يدوي على Firebase (Actions ← PlayDesk Deploy ← Run workflow)
+# PlayDesk: نشر يدوي على Supabase (Actions ← PlayDesk Deploy ← Run workflow)
 # المطلوب في إعدادات الريبو (Settings ← Secrets and variables ← Actions):
-#   Secrets:   FIREBASE_SERVICE_ACCOUNT  (JSON لحساب خدمة بصلاحية Firebase Admin)
-#              PLAYDESK_FUNCTIONS_ENV    (اختياري: محتوى functions/.env لـ Paymob)
-#   Variables: FIREBASE_PROJECT_ID, VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN,
-#              VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_APP_ID,
+#   Secrets:   SUPABASE_ACCESS_TOKEN   (من supabase.com/dashboard/account/tokens)
+#              SUPABASE_DB_PASSWORD    (كلمة مرور قاعدة المشروع)
+#              PLAYDESK_SERVER_ENV     (محتوى ملف أسرار الـ Edge Function: CRON_SECRET و PAYMOB_* — انظر server/.env.example)
+#   Variables: SUPABASE_PROJECT_REF, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
 #              VITE_PAY_INSTAPAY, VITE_PAY_VODAFONE_CASH, VITE_PAYMOB_ENABLED (اختيارية)
+# الواجهات تُبنى وتُرفع كـ Artifacts (web / admin / landing) لنشرها على أي استضافة ملفات ثابتة.
 name: PlayDesk Deploy
 
 on:
   workflow_dispatch:
     inputs:
-      only:
-        description: "ما يُنشر (اتركه فارغًا لنشر الكل)، مثل: hosting,functions,firestore,storage"
-        required: false
-        default: ""
+      database:
+        description: "تطبيق migrations قاعدة البيانات"
+        type: boolean
+        default: true
+      functions:
+        description: "نشر Edge Function api وأسرارها"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -31,39 +36,54 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
-      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-      VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
-      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       VITE_PAY_INSTAPAY: ${{ vars.VITE_PAY_INSTAPAY }}
       VITE_PAY_VODAFONE_CASH: ${{ vars.VITE_PAY_VODAFONE_CASH }}
       VITE_PAYMOB_ENABLED: ${{ vars.VITE_PAYMOB_ENABLED }}
-      VITE_USE_EMULATORS: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
 
-      - name: functions/.env (Paymob)
-        env:
-          FUNCTIONS_ENV: ${{ secrets.PLAYDESK_FUNCTIONS_ENV }}
-        run: |
-          if [ -n "$FUNCTIONS_ENV" ]; then printf '%s\n' "$FUNCTIONS_ENV" > functions/.env; fi
+      - name: Link project
+        run: supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
-      - uses: google-github-actions/auth@v2
+      - name: Database migrations
+        if: inputs.database
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Edge Function secrets
+        if: inputs.functions
+        env:
+          SERVER_ENV: ${{ secrets.PLAYDESK_SERVER_ENV }}
+        run: |
+          if [ -n "$SERVER_ENV" ]; then
+            umask 077
+            printf '%s\n' "$SERVER_ENV" > "$RUNNER_TEMP/server.env"
+            supabase secrets set --project-ref "$PROJECT_REF" --env-file "$RUNNER_TEMP/server.env"
+            rm -f "$RUNNER_TEMP/server.env"
+          fi
+
+      - name: Deploy Edge Function
+        if: inputs.functions
+        run: supabase functions deploy api --project-ref "$PROJECT_REF" --no-verify-jwt
+
+      - uses: actions/upload-artifact@v4
         with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-
-      - name: Deploy
-        env:
-          ONLY: ${{ inputs.only }}
-          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
-        run: |
-          ARGS="--project $PROJECT --non-interactive --force"
-          if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
-          npx firebase deploy $ARGS
+          name: playdesk-sites
+          path: |
+            playdesk/apps/web/dist
+            playdesk/apps/admin/dist
+            playdesk/apps/landing
+          retention-days: 14

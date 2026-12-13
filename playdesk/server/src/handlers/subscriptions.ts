@@ -125,9 +125,16 @@ export async function activateSubscription(
 
 export async function adminReviewPayment(admin: AuthUser, input: AdminReviewPaymentInput) {
   await transaction(async (tx) => {
-    const req = await getParsed(tx, 'payment_requests', input.tenantId, input.requestId, paymentRequestSchema, {
-      lock: true,
-    });
+    const req = await getParsed(
+      tx,
+      'payment_requests',
+      input.tenantId,
+      input.requestId,
+      paymentRequestSchema,
+      {
+        lock: true,
+      },
+    );
     if (!req) fail('not-found', 'طلب الدفع غير موجود');
     if (req.status !== 'pending') fail('failed-precondition', 'تمت مراجعة هذا الطلب بالفعل');
     if (input.approve) await activateSubscription(input.tenantId, req.planId, req.period, tx);

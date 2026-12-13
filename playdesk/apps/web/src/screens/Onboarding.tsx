@@ -20,9 +20,9 @@ const DEFAULT_TYPES: TypeRow[] = [
 ];
 
 export function Onboarding() {
-  const { refreshClaims, logout, user } = useAuth();
+  const { refreshClaims, logout } = useAuth();
   const [tenantName, setTenantName] = useState('');
-  const [ownerName, setOwnerName] = useState(user?.displayName ?? '');
+  const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [types, setTypes] = useState<TypeRow[]>(DEFAULT_TYPES);

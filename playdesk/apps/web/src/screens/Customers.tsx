@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { limit, orderBy } from 'firebase/firestore';
-import { customerSchema, paths, toMillis } from '@playdesk/shared';
+import { customerSchema, toMillis } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection } from '../lib/firestore';
+import { limit, orderBy, paths, useCollection } from '../lib/db';
 import { dateTime, money } from '../lib/format';
 import { Card, Spinner, TextInput } from '../components/ui';
 import { Locked } from '../components/Locked';

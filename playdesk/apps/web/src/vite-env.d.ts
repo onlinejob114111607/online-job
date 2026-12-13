@@ -2,16 +2,14 @@
 /// <reference types="vite-plugin-pwa/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_FIREBASE_API_KEY?: string;
-  readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
-  readonly VITE_FIREBASE_PROJECT_ID?: string;
-  readonly VITE_FIREBASE_STORAGE_BUCKET?: string;
-  readonly VITE_FIREBASE_APP_ID?: string;
-  readonly VITE_USE_EMULATORS?: string;
+  /** رابط مشروع Supabase (https://<ref>.supabase.co) */
+  readonly VITE_SUPABASE_URL?: string;
+  /** المفتاح العام anon (آمن في الواجهة؛ الحماية بالـ RLS) */
+  readonly VITE_SUPABASE_ANON_KEY?: string;
   /** أرقام استلام التحويلات تظهر في صفحة الاشتراك */
   readonly VITE_PAY_INSTAPAY?: string;
   readonly VITE_PAY_VODAFONE_CASH?: string;
-  /** يظهر زر الدفع الإلكتروني (يجب تفعيل Paymob في functions/.env أيضًا) */
+  /** يظهر زر الدفع الإلكتروني (يجب تفعيل Paymob في أسرار Edge Function أيضًا) */
   readonly VITE_PAYMOB_ENABLED?: string;
 }
 

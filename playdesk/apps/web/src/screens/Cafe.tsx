@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { where } from 'firebase/firestore';
-import { orderSchema, paths, type PaymentMethod } from '@playdesk/shared';
+import { orderSchema, type PaymentMethod } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection } from '../lib/firestore';
+import { paths, useCollection, where } from '../lib/db';
 import { money } from '../lib/format';
 import { run } from '../lib/run';
 import { OrderPicker } from '../components/OrderPicker';

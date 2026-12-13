@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
-import { orderBy } from 'firebase/firestore';
-import { menuCategorySchema, menuItemSchema, paths } from '@playdesk/shared';
+import { menuCategorySchema, menuItemSchema } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
-import { useCollection } from '../lib/firestore';
+import { orderBy, paths, useCollection } from '../lib/db';
 import { money } from '../lib/format';
 import { useTenant } from '../store/tenant';
 import { Button } from './ui';

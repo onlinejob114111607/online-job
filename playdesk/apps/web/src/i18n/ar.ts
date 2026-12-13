@@ -23,6 +23,7 @@ export const ar = {
     saved: 'تم الحفظ',
   },
   auth: {
+    confirmEmail: 'أرسلنا رابط تأكيد إلى بريدك — افتحه ثم سجّل الدخول',
     login: 'تسجيل الدخول',
     logout: 'تسجيل الخروج',
     email: 'البريد الإلكتروني',
@@ -423,8 +424,11 @@ export const ar = {
   errors: {
     generic: 'حدث خطأ، حاول مرة أخرى',
     network: 'تعذر الاتصال بالخادم',
+    permission: 'ليست لديك صلاحية لهذا التعديل',
+    sessionExpired: 'انتهت الجلسة، سجّل الدخول مجددًا',
   },
   subscription: {
+    uploadFailed: 'تعذّر رفع صورة التحويل، حاول مرة أخرى',
     title: 'الاشتراك والباقات',
     current: 'باقتك الحالية',
     status: {

@@ -4,7 +4,7 @@ import { toMillis, type TimestampLike } from './time';
 
 /**
  * انتقالات حالة الجلسة كدوال نقية (القسم 7). تُستخدم في Cloud Functions،
- * وتُختبر بدون Firebase. كل الطوابع الناتجة بالميلي ثانية؛ الـ Functions تحوّلها إلى Timestamp.
+ * وتُختبر بدون قاعدة بيانات. كل الطوابع الناتجة بالميلي ثانية؛ السيرفر يحوّلها إلى timestamptz.
  */
 
 export interface TimelineSegment {

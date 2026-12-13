@@ -1,32 +1,23 @@
 import {
-  collection,
-  doc,
-  onSnapshot,
-  orderBy,
-  query,
-  runTransaction,
-  serverTimestamp,
-  updateDoc,
-  where,
-  type DocumentSnapshot,
-} from 'firebase/firestore';
-import {
   AGENT_HEARTBEAT_MS,
   COMMAND_STALE_MS,
   deviceCommandSchema,
   deviceSchema,
-  paths,
   printJobSchema,
-  type TenantSettings,
   sessionSchema,
+  tables,
   tenantSchema,
   toMillis,
   toTimeline,
   type Device,
+  type DeviceCommand,
   type DeviceCommandAction,
+  type PrintJob,
+  type TenantSettings,
 } from '@playdesk/shared';
+import type { ZodType, ZodTypeDef } from 'zod';
 import type { AgentConfig } from './config';
-import { connect, signInAgent } from './cloud';
+import { camelRow, connect, signInAgent, type Cloud } from './cloud';
 import { driverFor } from './drivers';
 import { execute } from './executor';
 import { log } from './log';
@@ -61,59 +52,62 @@ export async function runAgent(cfg: AgentConfig): Promise<() => Promise<void>> {
     return r;
   }
 
-  async function handleCommand(snap: DocumentSnapshot) {
-    if (inFlight.has(snap.id)) return;
-    inFlight.add(snap.id);
+  /** يحجز الأمر لهذا الوكيل ذريًا (لو أكثر من وكيل في نفس المحل): pending وغير محجوز لغيره. */
+  async function claim(table: string, id: string): Promise<boolean> {
+    const { data, error } = await cloud
+      .from(table)
+      .update({ agent_id: agentId })
+      .eq('id', id)
+      .eq('status', 'pending')
+      .or(`agent_id.is.null,agent_id.eq.${agentId}`)
+      .select('id');
+    if (error) throw new Error(error.message);
+    return (data ?? []).length === 1;
+  }
+
+  async function finish(table: string, id: string, patch: Record<string, unknown>) {
+    const { error } = await cloud
+      .from(table)
+      // executed_at يُستبدل بوقت السيرفر داخل القاعدة (trigger)
+      .update({ ...patch, executed_at: new Date().toISOString(), agent_id: agentId })
+      .eq('id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  async function handleCommand(id: string, cmd: DeviceCommand) {
+    if (inFlight.has(id)) return;
+    inFlight.add(id);
     try {
-      // حجز الأمر (لو أكثر من وكيل في نفس المحل)
-      const claimed = await runTransaction(cloud.db, async (tx) => {
-        const fresh = await tx.get(snap.ref);
-        const c = deviceCommandSchema.safeParse(fresh.data());
-        if (!c.success || c.data.status !== 'pending') return null;
-        if (c.data.agentId && c.data.agentId !== agentId) return null;
-        tx.update(snap.ref, { agentId });
-        return c.data;
-      });
-      if (!claimed) return;
-      const age = Date.now() - toMillis(claimed.createdAt);
-      if (age > COMMAND_STALE_MS && claimed.action !== 'power_off') {
-        await updateDoc(snap.ref, {
+      if (cmd.agentId && cmd.agentId !== agentId) return;
+      if (!(await claim(tables.deviceCommands, id))) return;
+      const age = Date.now() - toMillis(cmd.createdAt);
+      if (age > COMMAND_STALE_MS && cmd.action !== 'power_off') {
+        await finish(tables.deviceCommands, id, {
           status: 'failed',
           error: 'أمر قديم تم تجاهله (وصل بعد عودة الاتصال)',
-          executedAt: serverTimestamp(),
-          agentId,
         });
         return;
       }
-      const r = await runAction(claimed.deviceId, claimed.action);
-      guard.markHandled(claimed.sessionId, claimed.action);
-      await updateDoc(snap.ref, {
+      const r = await runAction(cmd.deviceId, cmd.action);
+      guard.markHandled(cmd.sessionId, cmd.action);
+      await finish(tables.deviceCommands, id, {
         status: r.ok ? 'done' : 'failed',
         error: r.error,
         attempts: r.attempts,
-        executedAt: serverTimestamp(),
-        agentId,
       });
     } catch (e) {
-      log.error('تعذر معالجة الأمر', snap.id, (e as Error).message);
+      log.error('تعذر معالجة الأمر', id, (e as Error).message);
     } finally {
-      inFlight.delete(snap.id);
+      inFlight.delete(id);
     }
   }
 
-  async function handlePrint(snap: DocumentSnapshot) {
-    if (inFlight.has(snap.id)) return;
-    inFlight.add(snap.id);
+  async function handlePrint(id: string, job: PrintJob) {
+    if (inFlight.has(id)) return;
+    inFlight.add(id);
     try {
-      const job = await runTransaction(cloud.db, async (tx) => {
-        const fresh = await tx.get(snap.ref);
-        const j = printJobSchema.safeParse(fresh.data());
-        if (!j.success || j.data.status !== 'pending') return null;
-        if (j.data.agentId && j.data.agentId !== agentId) return null;
-        tx.update(snap.ref, { agentId });
-        return j.data;
-      });
-      if (!job) return;
+      if (job.agentId && job.agentId !== agentId) return;
+      if (!(await claim(tables.printJobs, id))) return;
       let error: string | null = null;
       if (!printer) error = 'لم تُضبط الطابعة في الإعدادات';
       else if (Date.now() - toMillis(job.createdAt) > COMMAND_STALE_MS)
@@ -126,91 +120,94 @@ export async function runAgent(cfg: AgentConfig): Promise<() => Promise<void>> {
         }
       }
       (error ? log.error : log.info)(`طباعة فاتورة: ${error ?? '✓'}`);
-      await updateDoc(snap.ref, {
-        status: error ? 'failed' : 'done',
-        error,
-        executedAt: serverTimestamp(),
-        agentId,
-      });
+      await finish(tables.printJobs, id, { status: error ? 'failed' : 'done', error });
     } catch (e) {
-      log.error('تعذر معالجة أمر الطباعة', snap.id, (e as Error).message);
+      log.error('تعذر معالجة أمر الطباعة', id, (e as Error).message);
     } finally {
-      inFlight.delete(snap.id);
+      inFlight.delete(id);
     }
   }
 
-  const unsubs: Array<() => void> = [];
-  unsubs.push(
-    onSnapshot(collection(cloud.db, paths.devices(tenantId)), (s) => {
-      devices.clear();
-      for (const d of s.docs) {
-        const p = deviceSchema.safeParse(d.data());
-        if (p.success) devices.set(d.id, p.data);
-      }
-    }),
-    onSnapshot(doc(cloud.db, paths.tenant(tenantId)), (s) => {
-      const t = tenantSchema.safeParse(s.data());
-      if (t.success) {
-        guard.warningMinutes = t.data.settings.warningBeforeEndMinutes;
-        printer = t.data.settings.printer;
-      }
-    }),
-    onSnapshot(
-      query(
-        collection(cloud.db, paths.deviceCommands(tenantId)),
-        where('status', '==', 'pending'),
-        orderBy('createdAt'),
-      ),
-      (s) => {
-        if (!s.metadata.fromCache) lastServerOk = Date.now();
-        for (const ch of s.docChanges()) if (ch.type === 'added') void handleCommand(ch.doc);
+  const stops: Array<() => void> = [
+    live(
+      cloud,
+      tables.devices,
+      tenantId,
+      (q) => q,
+      deviceSchema,
+      (rows) => {
+        lastServerOk = Date.now();
+        devices.clear();
+        for (const r of rows) devices.set(r.id, r.data);
       },
-      (e) => log.error('مستمع الأوامر', e.message),
     ),
-    onSnapshot(
-      query(
-        collection(cloud.db, paths.printJobs(tenantId)),
-        where('status', '==', 'pending'),
-        orderBy('createdAt'),
-      ),
-      (s) => {
-        for (const ch of s.docChanges()) if (ch.type === 'added') void handlePrint(ch.doc);
-      },
-      (e) => log.error('مستمع الطباعة', e.message),
-    ),
-    onSnapshot(
-      query(
-        collection(cloud.db, paths.sessions(tenantId)),
-        where('mode', '==', 'fixed'),
-        where('status', '==', 'running'),
-      ),
-      (s) => {
-        const list = [];
-        for (const d of s.docs) {
-          const p = sessionSchema.safeParse(d.data());
-          if (!p.success) continue;
-          list.push({
-            ...toTimeline(p.data),
-            id: d.id,
-            deviceId: p.data.deviceId,
-            warnSentAt: p.data.warnSentAt,
-            powerOffSentAt: p.data.powerOffSentAt,
-          });
+    live(
+      cloud,
+      tables.tenants,
+      tenantId,
+      (q) => q,
+      tenantSchema,
+      (rows) => {
+        const t = rows[0]?.data;
+        if (t) {
+          guard.warningMinutes = t.settings.warningBeforeEndMinutes;
+          printer = t.settings.printer;
         }
-        guard.setSessions(list);
       },
-      (e) => log.error('مستمع الجلسات', e.message),
     ),
-  );
+    live(
+      cloud,
+      tables.deviceCommands,
+      tenantId,
+      (q) => q.eq('status', 'pending').order('created_at'),
+      deviceCommandSchema,
+      (rows) => {
+        lastServerOk = Date.now();
+        for (const r of rows) void handleCommand(r.id, r.data);
+      },
+    ),
+    live(
+      cloud,
+      tables.printJobs,
+      tenantId,
+      (q) => q.eq('status', 'pending').order('created_at'),
+      printJobSchema,
+      (rows) => {
+        for (const r of rows) void handlePrint(r.id, r.data);
+      },
+    ),
+    live(
+      cloud,
+      tables.sessions,
+      tenantId,
+      (q) => q.eq('mode', 'fixed').eq('status', 'running'),
+      sessionSchema,
+      (rows) =>
+        guard.setSessions(
+          rows.map(({ id, data }) => ({
+            ...toTimeline(data),
+            id,
+            deviceId: data.deviceId,
+            warnSentAt: data.warnSentAt,
+            powerOffSentAt: data.powerOffSentAt,
+          })),
+        ),
+    ),
+  ];
 
   async function heartbeat(isOnline = true) {
-    const write = updateDoc(doc(cloud.db, paths.agents(tenantId), agentId), {
-      lastHeartbeatAt: serverTimestamp(),
-      online: isOnline,
-      version: AGENT_VERSION,
-    });
+    // last_heartbeat_at يُستبدل بوقت السيرفر داخل القاعدة (trigger)
+    const write = cloud
+      .from(tables.agents)
+      .update({
+        last_heartbeat_at: new Date().toISOString(),
+        online: isOnline,
+        version: AGENT_VERSION,
+      })
+      .eq('id', agentId)
+      .select('id');
     const ok = await Promise.race([
-      write.then(() => true),
+      Promise.resolve(write).then((r) => !r.error && (r.data ?? []).length === 1),
       new Promise<boolean>((r) => setTimeout(() => r(false), 10_000)),
     ]).catch(() => false);
     if (ok) lastServerOk = Date.now();
@@ -229,7 +226,70 @@ export async function runAgent(cfg: AgentConfig): Promise<() => Promise<void>> {
   return async () => {
     clearInterval(hb);
     clearInterval(tick);
-    unsubs.forEach((u) => u());
+    stops.forEach((s) => s());
     await Promise.race([heartbeat(false), new Promise((r) => setTimeout(r, 3_000))]);
+    await cloud.removeAllChannels();
+    await cloud.auth.signOut();
+  };
+}
+
+type Builder = ReturnType<ReturnType<Cloud['from']>['select']>;
+const REFRESH_MS = 30_000;
+let channelSeq = 0;
+
+/**
+ * استعلام حي لبيانات المحل: جلب أولي، ثم إعادة الجلب عند أي تغيير يصل عبر Realtime،
+ * وإعادة جلب دورية كل 30 ثانية (احتياطًا لو فات حدث أثناء انقطاع النت).
+ */
+function live<T>(
+  cloud: Cloud,
+  table: string,
+  tenantId: string,
+  build: (q: Builder) => Builder,
+  schema: ZodType<T, ZodTypeDef, unknown>,
+  onRows: (rows: Array<{ id: string; data: T }>) => void,
+): () => void {
+  const key = table === tables.tenants ? 'id' : 'tenant_id';
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  async function load() {
+    const { data, error } = await build(cloud.from(table).select('*').eq(key, tenantId));
+    if (stopped) return;
+    if (error) {
+      log.error(`قراءة ${table}`, error.message);
+      return;
+    }
+    const out: Array<{ id: string; data: T }> = [];
+    for (const raw of (data ?? []) as unknown as Record<string, unknown>[]) {
+      const row = camelRow(raw);
+      const p = schema.safeParse(row);
+      if (p.success) out.push({ id: String(row.id), data: p.data });
+    }
+    onRows(out);
+  }
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void load().catch(() => undefined), 200);
+  };
+
+  void load().catch((e: unknown) => log.error(`قراءة ${table}`, (e as Error).message));
+  const channel = cloud
+    .channel(`agent-${table}-${++channelSeq}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table, filter: `${key}=eq.${tenantId}` },
+      schedule,
+    )
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') schedule(); // بعد إعادة الاتصال: لا يفوتنا شيء
+    });
+  const poll = setInterval(schedule, REFRESH_MS);
+
+  return () => {
+    stopped = true;
+    clearInterval(poll);
+    if (timer) clearTimeout(timer);
+    void cloud.removeChannel(channel);
   };
 }

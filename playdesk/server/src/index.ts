@@ -75,7 +75,8 @@ function adminOp<S extends z.ZodTypeAny>(
 
 /** جدول العمليات (نفس أسماء الـ Callables القديمة). */
 export const operations: Record<CallableName, Handler> = {
-  registerTenant: async (user, data) => registerTenant(requireSignedIn(user), registerTenantInput.parse(data)),
+  registerTenant: async (user, data) =>
+    registerTenant(requireSignedIn(user), registerTenantInput.parse(data)),
   createStaff: tenantOp(createStaffInput, OWNER, createStaff),
   openShift: tenantOp(openShiftInput, ALL, openShift),
   closeShift: tenantOp(closeShiftInput, ALL, closeShift),
@@ -177,7 +178,8 @@ export async function handle(
   opts: { authenticate?: (req: Request) => Promise<AuthUser | null> } = {},
 ): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  if (req.method !== 'POST') return json(405, { error: { code: 'invalid-argument', message: 'POST فقط' } });
+  if (req.method !== 'POST')
+    return json(405, { error: { code: 'invalid-argument', message: 'POST فقط' } });
   const url = new URL(req.url);
   const path = url.pathname.replace(/\/+$/, '');
 

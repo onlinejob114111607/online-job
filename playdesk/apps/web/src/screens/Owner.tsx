@@ -1,10 +1,8 @@
-import { orderBy, where } from 'firebase/firestore';
 import {
   buildDailyReport,
   businessDayOf,
   calculateTimeCharge,
   invoiceSchema,
-  paths,
   sessionSchema,
   stockItemSchema,
   toTimeline,
@@ -13,7 +11,7 @@ import {
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection } from '../lib/firestore';
+import { orderBy, paths, useCollection, where } from '../lib/db';
 import { money } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useAgents } from '../lib/useSmart';

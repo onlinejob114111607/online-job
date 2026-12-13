@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { addDoc, collection, doc, orderBy, updateDoc, where } from 'firebase/firestore';
 import {
   menuCategorySchema,
   menuItemSchema,
   stockItemSchema,
-  paths,
   updateSettingsInput,
   userSchema,
   type BillingRounding,
@@ -15,8 +13,7 @@ import { ar } from '../i18n/ar';
 import { SmartControl } from './SmartControl';
 import { BranchesSettings } from '../components/Branches';
 import { useTenant } from '../store/tenant';
-import { firebase } from '../lib/firebase';
-import { useCollection } from '../lib/firestore';
+import { insertRow, orderBy, paths, updateRow, useCollection, where } from '../lib/db';
 
 import { callNow } from '../lib/api';
 import { toast } from '../store/toast';
@@ -205,7 +202,7 @@ function General() {
           });
           if (!parsed.success || !name.trim()) return toast.error(ar.common.required);
           void save(() =>
-            updateDoc(doc(firebase().db, paths.tenant(tenantId)), {
+            updateRow(paths.tenants(), tenantId, {
               name: name.trim(),
               phone: phone.trim() || null,
               settings: { ...s, ...parsed.data },
@@ -221,7 +218,6 @@ function General() {
 
 function DevicesSettings() {
   const { tenantId, deviceTypes, devices, typeById, plan } = useTenant();
-  const db = firebase().db;
   const maxDevices = plan.limits.maxDevices;
   const atLimit = maxDevices !== null && devices.length >= maxDevices;
   const [newLabel, setNewLabel] = useState('');
@@ -254,7 +250,7 @@ function DevicesSettings() {
             onClick={async () => {
               if (
                 await save(() =>
-                  addDoc(collection(db, paths.deviceTypes(tenantId)), {
+                  insertRow(paths.deviceTypes(tenantId), {
                     name: typeName.trim(),
                     rates: { single: 0, multi: 0 },
                     sortOrder: deviceTypes.length,
@@ -291,7 +287,7 @@ function DevicesSettings() {
                 className="!min-h-9 !py-1 text-sm"
                 onClick={() =>
                   void save(() =>
-                    updateDoc(doc(db, `${paths.devices(tenantId)}/${d.id}`), {
+                    updateRow(paths.devices(tenantId), d.id, {
                       status: d.status === 'maintenance' ? 'available' : 'maintenance',
                     }),
                   )
@@ -366,7 +362,7 @@ function RatesRow(p: {
         disabled={!changed || single === null || multi === null}
         onClick={() =>
           void save(() =>
-            updateDoc(doc(firebase().db, `${paths.deviceTypes(p.tenantId)}/${p.id}`), {
+            updateRow(paths.deviceTypes(p.tenantId), p.id, {
               rates: { single: single ?? 0, multi: multi ?? 0 },
             }),
           )
@@ -380,7 +376,6 @@ function RatesRow(p: {
 
 function MenuSettings() {
   const { tenantId } = useTenant();
-  const db = firebase().db;
   const cats = useCollection(paths.menuCategories(tenantId), menuCategorySchema, [
     orderBy('sortOrder'),
   ]).data;
@@ -418,7 +413,7 @@ function MenuSettings() {
             onClick={async () => {
               if (
                 await save(() =>
-                  addDoc(collection(db, paths.menuCategories(tenantId)), {
+                  insertRow(paths.menuCategories(tenantId), {
                     name: catName.trim(),
                     sortOrder: cats.length,
                   }),
@@ -472,7 +467,7 @@ function MenuSettings() {
             onClick={async () => {
               if (
                 await save(() =>
-                  addDoc(collection(db, paths.menuItems(tenantId)), {
+                  insertRow(paths.menuItems(tenantId), {
                     name: itemName.trim(),
                     categoryId,
                     pricePiasters: itemPrice ?? 0,
@@ -509,7 +504,8 @@ function ItemRow(p: {
   const [price, setPrice] = useState<number | null>(p.price);
   const [stockId, setStockId] = useState(p.stockItemId ?? '');
   const [stockQty, setStockQty] = useState(String(p.stockQty || 1));
-  const ref = () => doc(firebase().db, `${paths.menuItems(p.tenantId)}/${p.id}`);
+  const update = (patch: Record<string, unknown>) =>
+    updateRow(paths.menuItems(p.tenantId), p.id, patch);
   const unit = p.stock?.find((s) => s.id === stockId)?.unit;
   const stockChanged =
     (stockId || null) !== p.stockItemId || (!!stockId && Number(stockQty) !== p.stockQty);
@@ -524,14 +520,14 @@ function ItemRow(p: {
           variant="ghost"
           className="!min-h-9 !py-1 text-sm"
           disabled={price === null || price === p.price}
-          onClick={() => void save(() => updateDoc(ref(), { pricePiasters: price ?? 0 }))}
+          onClick={() => void save(() => update({ pricePiasters: price ?? 0 }))}
         >
           {ar.common.save}
         </Button>
         <Button
           variant="ghost"
           className="!min-h-9 !py-1 text-sm"
-          onClick={() => void save(() => updateDoc(ref(), { active: !p.active }))}
+          onClick={() => void save(() => update({ active: !p.active }))}
         >
           {p.active ? ar.common.active : ar.common.inactive}
         </Button>
@@ -571,7 +567,7 @@ function ItemRow(p: {
             disabled={!stockChanged || (!!stockId && !(Number(stockQty) > 0))}
             onClick={() =>
               void save(() =>
-                updateDoc(ref(), {
+                update({
                   stockItemId: stockId || null,
                   stockQtyPerUnit: stockId ? Number(stockQty) : 0,
                 }),

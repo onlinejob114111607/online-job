@@ -11,13 +11,15 @@ cp .env.example apps/web/.env.local   # ثم عدّل القيم
 pnpm dev                              # http://localhost:5173
 ```
 
-للعمل على محاكيات Firebase المحلية (تحتاج Java و firebase-tools):
+الواجهة تتصل بمشروع Supabase المحدد في `.env.local` (`VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY`).
+للتطوير المحلي الكامل يمكن تشغيل Supabase محليًا (يحتاج Docker):
 
 ```bash
-pnpm emulators        # Auth + Firestore + Functions + واجهة المحاكي على :4000
+pnpm supabase start                 # Postgres + Auth + Realtime + Storage على :54321
+pnpm supabase functions serve api   # بعد: pnpm --filter @playdesk/server build
 ```
 
-واضبط `VITE_USE_EMULATORS=true` في `.env.local`.
+وضع الرابط والمفتاح اللذين يطبعهما `supabase start` في `.env.local`.
 
 ## البناء
 
@@ -34,20 +36,21 @@ pnpm --filter @playdesk/web build   # الناتج في apps/web/dist
 
 ## متغيرات البيئة
 
-انظر `../../.env.example`. للإنتاج: `VITE_USE_EMULATORS=false` وقيم مشروع Firebase. خطوات النشر في `../../DEPLOY.md`.
+انظر `../../.env.example`. خطوات النشر في `../../DEPLOY.md`.
 
 ## العمل دون اتصال
 
-- Firestore بذاكرة محلية دائمة.
+- آخر نتيجة لكل استعلام تُحفظ محليًا (`src/lib/db.ts`) فتظهر الشاشة فورًا وتعمل بدون نت، وتتحدث حيًا عبر Supabase Realtime.
 - عمليات الجلسات والطلبات تُحفظ في IndexedDB (`src/store/queue.ts`) وتُرسل عند عودة النت، مع شريط "غير متصل — X عمليات بانتظار المزامنة".
 - كل عملية تحمل `opId` فلا تتكرر على السيرفر مهما أُعيد إرسالها.
 
 ## الهيكل
 
-| المسار                 | المحتوى                                |
-| ---------------------- | -------------------------------------- |
-| `src/i18n/ar.ts`       | كل النصوص العربية                      |
-| `src/lib/api.ts`       | استدعاء الـ Callables + الطابور        |
-| `src/lib/firestore.ts` | مستمعات حية مع تحقق Zod                |
-| `src/store/`           | حالة الدخول، المحل، الطابور، التنبيهات |
-| `src/screens/`         | الشاشات                                |
+| المسار                | المحتوى                                |
+| --------------------- | -------------------------------------- |
+| `src/i18n/ar.ts`      | كل النصوص العربية                      |
+| `src/lib/api.ts`      | استدعاء Edge Function "api" + الطابور  |
+| `src/lib/db.ts`       | استعلامات حية (Realtime) مع تحقق Zod   |
+| `src/lib/supabase.ts` | عميل Supabase                          |
+| `src/store/`          | حالة الدخول، المحل، الطابور، التنبيهات |
+| `src/screens/`        | الشاشات                                |

@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { getDownloadURL, ref } from 'firebase/storage';
-import { formatPiasters, toMillis } from '@playdesk/shared';
+import { PAYMENTS_BUCKET, formatPiasters, toMillis } from '@playdesk/shared';
 import { ar } from '../ar';
 import { usePaymentRequests, usePlans, useTenants, type PaymentRow } from '../data';
-import { call, storage } from '../firebase';
+import { call, supabase } from '../supabase';
 import { Badge, Button, Card, inputClass } from '../ui';
 
 const dateFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
@@ -34,7 +33,7 @@ export function Payments() {
       {list.length === 0 && <Card className="text-white/50">{ar.payments.empty}</Card>}
       <div className="grid gap-3 md:grid-cols-2">
         {list.map((r) => (
-          <RequestCard key={r.path} r={r} tenantName={names[r.tenantId] ?? r.tenantId} />
+          <RequestCard key={r.id} r={r} tenantName={names[r.tenantId] ?? r.tenantId} />
         ))}
       </div>
     </div>
@@ -66,7 +65,11 @@ function RequestCard({ r, tenantName }: { r: PaymentRow; tenantName: string }) {
   async function showProof() {
     if (!r.proofPath) return;
     try {
-      setProofUrl(await getDownloadURL(ref(storage, r.proofPath)));
+      const { data, error } = await supabase.storage
+        .from(PAYMENTS_BUCKET)
+        .createSignedUrl(r.proofPath, 600);
+      if (error) throw error;
+      setProofUrl(data.signedUrl);
     } catch {
       alert(ar.common.error);
     }

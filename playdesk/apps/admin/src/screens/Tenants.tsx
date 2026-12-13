@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { extendPeriodEnd, toMillis, type SubscriptionStatus } from '@playdesk/shared';
 import { ar } from '../ar';
 import { usePlans, useTenants } from '../data';
-import { call } from '../firebase';
+import { call } from '../supabase';
 import { Badge, Button, Card, inputClass } from '../ui';
 
 const dateFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {

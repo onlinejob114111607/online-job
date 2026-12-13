@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { onIdTokenChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { auth } from './firebase';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from './supabase';
 import { ar } from './ar';
 import { Button, Card, inputClass } from './ui';
 import { Dashboard } from './screens/Dashboard';
@@ -17,14 +17,15 @@ export function App() {
     admin: false,
   });
 
-  useEffect(
-    () =>
-      onIdTokenChanged(auth, async (user) => {
-        const admin = user ? (await user.getIdTokenResult()).claims.role === 'super_admin' : false;
-        setState({ ready: true, user, admin });
-      }),
-    [],
-  );
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user ?? null;
+      // الدور في app_metadata (يضبطه السيرفر فقط، والمستخدم لا يعدّله)
+      const admin = user?.app_metadata.role === 'super_admin';
+      setState({ ready: true, user, admin });
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
 
   if (!state.ready) return <div className="p-8 text-center text-white/60">{ar.common.loading}</div>;
   if (!state.user || !state.admin) return <Login notAdmin={!!state.user && !state.admin} />;
@@ -42,7 +43,8 @@ function Login({ notAdmin }: { notAdmin: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password);
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw error;
     } catch {
       setError(ar.login.failed);
     } finally {
@@ -82,7 +84,7 @@ function Login({ notAdmin }: { notAdmin: boolean }) {
               type="button"
               variant="ghost"
               className="w-full"
-              onClick={() => void signOut(auth)}
+              onClick={() => void supabase.auth.signOut()}
             >
               {ar.login.logout}
             </Button>
@@ -112,7 +114,7 @@ function Shell() {
               </button>
             ))}
           </nav>
-          <Button variant="ghost" onClick={() => void signOut(auth)}>
+          <Button variant="ghost" onClick={() => void supabase.auth.signOut()}>
             {ar.login.logout}
           </Button>
         </div>

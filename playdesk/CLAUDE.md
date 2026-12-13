@@ -39,18 +39,18 @@
 | الطبقة | التقنية |
 |---|---|
 | الواجهة | React 18 + Vite + **TypeScript** + TailwindCSS، تطبيق **PWA** |
-| إدارة الحالة | Zustand + TanStack Query (أو مستمعات Firestore مباشرة) |
-| الباك إند | Firebase: Auth, Firestore, Cloud Functions (Node 22, TS), Hosting, Storage |
-| التحقق من البيانات | Zod (مشترك بين الواجهة والـ Functions) |
-| الوكيل المحلي | Node.js 22 + TypeScript + Firebase JS SDK بحساب خدمة محدود الصلاحيات (دور `agent`) — وليس `firebase-admin` حتى لا يحمل جهاز المحل مفاتيح المشروع كاملة |
+| إدارة الحالة | Zustand + استعلامات حية (`apps/web/src/lib/db.ts`: PostgREST + Supabase Realtime) |
+| الباك إند | **Supabase**: Postgres (RLS)، Auth، Edge Function واحدة `api` (Deno، TS)، Storage، Realtime، pg_cron. الاستضافة: أي استضافة ملفات ثابتة |
+| التحقق من البيانات | Zod (مشترك بين الواجهة والسيرفر) |
+| الوكيل المحلي | Node.js 22 + TypeScript + `supabase-js` بحساب Auth خاص بالوكيل (دور `agent`، صلاحيات RLS محدودة) — وليس مفتاح `service_role` حتى لا يحمل جهاز المحل مفاتيح المشروع |
 | الهاردوير | Sonoff (Tasmota أو DIY Mode) / ESP32 + Relay (Arduino C++) |
-| الاختبارات | Vitest للمنطق، Firebase Emulator Suite لقواعد الأمان والـ Functions |
+| الاختبارات | Vitest للمنطق، وقاعدة Postgres محلية لاختبارات السيرفر وقواعد RLS (`server/test`) |
 
 ### متطلبات عامة
 
 - **الواجهة بالعربية بالكامل، RTL**، خط **Cairo** من Google Fonts. الأرقام بالأرقام الغربية (0-9).
 - العملة: **جنيه مصري (EGP)**، تُخزَّن المبالغ كـ **أعداد صحيحة بالقرش** (`amountPiasters`) لتجنّب أخطاء الكسور، وتُعرض بالجنيه.
-- المنطقة الزمنية: `Africa/Cairo`. كل الطوابع الزمنية `Timestamp` من السيرفر.
+- المنطقة الزمنية: `Africa/Cairo`. كل الطوابع الزمنية `timestamptz` من ساعة السيرفر.
 - **يوم العمل (Business Day):** المحلات تعمل بعد منتصف الليل، لذلك يوم العمل يبدأ من ساعة قابلة للضبط (افتراضي 6:00 ص). جلسة بدأت 1:00 فجرًا تُحسب على يوم العمل السابق.
 - يعمل على لابتوب (شاشة الكاشير الرئيسية) وعلى الموبايل (المالك).
 
@@ -62,13 +62,14 @@
 playdesk/
 ├── CLAUDE.md
 ├── package.json                # pnpm workspaces
-├── firebase.json
-├── firestore.rules
-├── firestore.indexes.json
+├── supabase/
+│   ├── migrations/             # المخطط + RLS + الصلاحيات + الباقات + pg_cron
+│   ├── functions/api/          # Edge Function (تغليف لـ server/ بعد البناء)
+│   └── config.toml
 ├── apps/
 │   ├── web/                    # تطبيق المحل (React PWA)
 │   └── admin/                  # لوحة Super Admin (React)
-├── functions/                  # Cloud Functions
+├── server/                     # منطق السيرفر (كل العمليات) + اختباراته على Postgres
 ├── agent/                      # الوكيل المحلي للتحكم بالشاشات
 ├── firmware/
 │   └── esp32-relay/            # كود ESP32 (Arduino)
@@ -76,13 +77,24 @@ playdesk/
     └── shared/                 # الأنواع (types)، Zod schemas، منطق التسعير المشترك
 ```
 
-> **منطق حساب السعر يوضع في `packages/shared`** ويُستخدم في الواجهة (للعرض الحي) وفي Functions (للحساب النهائي المعتمد).
+> **منطق حساب السعر يوضع في `packages/shared`** ويُستخدم في الواجهة (للعرض الحي) وفي السيرفر (للحساب النهائي المعتمد).
 
 ---
 
-## 5. نموذج البيانات (Firestore)
+## 5. نموذج البيانات (Postgres على Supabase)
 
-كل بيانات المحل تحت `tenants/{tenantId}/...`. لا توجد أي بيانات محل خارج هذا المسار.
+> **نُقل من Firestore إلى Supabase (Postgres)** بموافقة صاحب المشروع (لا عدّاد قراءات). الأوصاف أدناه بأسماء الحقول المنطقية
+> (camelCase كما في Zod)، والتحويل إلى الجداول بقاعدة ثابتة:
+>
+> - كل مجموعة = جدول بأسماء **snake_case**: `tenants/{t}/deviceTypes/{id}` ← جدول `device_types` بعمود `tenant_id`، والحقل `ratePerHour` ← `rate_per_hour`.
+>   أسماء الجداول في `packages/shared/src/paths.ts` (`tables`)، والمخطط الكامل في `supabase/migrations/20261213000000_schema.sql`.
+> - `users/{uid}` ← جدول `profiles` (المفتاح = `auth.users.id`). المعرّفات `uuid`، عدا `plans` و `customers` (رقم الموبايل) و `ops` و `counters` (نص).
+> - المال `integer` (قرش)، الطوابع `timestamptz`، والحقول المركّبة (`settings`, `subscription`, `rates`, `controller`, `segments`, `pauses`, `items`, `orderIds`, `branchIds`, `limits`, `features`) `jsonb`.
+> - الدور و `tenantId` (و `agentId` للوكيل) في **`app_metadata`** لحساب Supabase (`role`, `tenant_id`, `agent_id`) — يضبطها السيرفر فقط، وقواعد RLS تقرأها من `auth.jwt()`.
+> - "Callable" = عملية على Edge Function `api`: `POST {name, input}` ← `{data}` أو `{error:{code,message}}`. كل عملية Transaction واحدة تقفل صف المحل.
+> - "Trigger" = trigger في Postgres، و"Function مجدولة" = مهمة pg_cron تستدعي `api/cron/...`.
+
+كل بيانات المحل في جداول بعمود `tenant_id`. لا توجد أي بيانات محل بدونه.
 
 ### 5.1 المجموعات العامة
 
@@ -107,7 +119,7 @@ users/{uid}
   createdAt
 ```
 
-> الدور و `tenantId` يُنسخان أيضًا إلى **Custom Claims** عبر Function، وقواعد الأمان تعتمد على الـ Claims.
+> الدور و `tenantId` يُنسخان أيضًا إلى **`app_metadata`** عبر السيرفر، وقواعد RLS تعتمد عليها.
 
 ### 5.2 المحل
 
@@ -296,16 +308,16 @@ reservations     + note, sessionId | null
 
 ```
 pairingCodes/{code}          tenantId, name, createdBy, expiresAt     # للسيرفر فقط، صالح 10 دقائق
-agentSecrets/{agentId}       tenantId, secretHash (sha256), createdBy  # للسيرفر فقط
+# (agentSecrets أُزيل مع Supabase: الوكيل حساب Auth مستقل agent-<hex>@agents.playdesk.app بكلمة مرور عشوائية، و agents.id = معرّف حسابه)
 deviceCommands               + sessionId | null, attempts, agentId | null
 sessions                     + warnSentAt | null, powerOffSentAt | null
 agents                       + createdAt
 ```
 
-- Custom Claims للوكيل: `{ role: "agent", tenantId, agentId }`. القواعد تسمح له فقط بقراءة المحل والأجهزة والجلسات والأوامر،
+- `app_metadata` للوكيل: `{ role: "agent", tenant_id, agent_id }`. القواعد تسمح له فقط بقراءة المحل والأجهزة والجلسات والأوامر،
   وتحديث نتيجة الأمر (`status, executedAt, error, attempts, agentId`) ونبضه هو فقط. `inTenant()` صار للموظفين فقط.
 - Callables: `setDeviceController` و `testDevice` (المالك/المدير، تتطلب smartControl)، `createPairingCode` و `removeAgent` (المالك)،
-  `pairAgent` و `agentToken` (بدون تسجيل دخول: كود الاقتران أو سر الوكيل).
+  `pairAgent` (بدون تسجيل دخول: كود الاقتران؛ يُرجع بريد وكلمة مرور حساب الوكيل). طوابع النبض وتنفيذ الأوامر من ساعة السيرفر (trigger).
 - الأوامر تُنشأ تلقائيًا: بدء ← `power_on`، نقل ← `power_off` للقديم + `power_on` للجديد، إنهاء/إلغاء ← `power_off`.
 - `fixedSessionsTick` كل دقيقة: `warn` قبل النهاية بـ `warningBeforeEndMinutes` ثم `power_off` عند الانتهاء (مرة واحدة لكل منهما).
 - `controller` في الجهاز لا يُعدَّل مباشرة من العميل (عبر `setDeviceController` فقط لفرض الباقة).
@@ -330,11 +342,11 @@ tenants/{t}/printJobs/{id}
   والوكيل يرسلها بأوامر ESC/POS (`GS v 0` ثم قص) إلى `host:9100`. أوامر الطباعة تُحذف بعد يوم (`fixedSessionsTick`).
 - **لوحة المالك:** شاشة ويب موبايل-أولًا (`ownerApp`) بدل تطبيق Flutter منفصل: دخل اليوم الحي، الجلسات الجارية، النواقص، حالة الوكيل.
 - **الفروع:** الفرع = محل مستقل (`tenants/{id}`) له `parentTenantId`. `createBranch` (المالك، `multiBranch`، حتى `maxBranches` شاملًا الرئيسي)
-  ينسخ الإعدادات وأنواع الأجهزة والاشتراك. `switchBranch` يغيّر `tenantId` في Custom Claims والواجهة تحدّث التوكن.
+  ينسخ الإعدادات وأنواع الأجهزة والاشتراك. `switchBranch` يغيّر `tenant_id` في `app_metadata` والواجهة تحدّث الجلسة (`refreshSession`).
   `listBranches` يعرض الفروع. تفعيل/تعديل اشتراك المحل الرئيسي ينعكس على كل فروعه، والدفع من الرئيسي فقط.
-- **بوابة الدفع:** `functions/src/payments/` — واجهة `PaymentProvider` + `manualProvider` + `paymobProvider` (Intention API + Unified Checkout).
+- **بوابة الدفع:** `server/src/payments/` — واجهة `PaymentProvider` + `manualProvider` + `paymobProvider` (Intention API + Unified Checkout).
   `createPaymobCheckout` ينشئ `paymentRequest` بطريقة `paymob` و `special_reference = tenantId/requestId`،
-  و `paymobWebhook` (HTTP) يتحقق من HMAC-SHA512 والمبلغ والعملة ثم يفعّل الاشتراك مرة واحدة. معطّلة افتراضيًا (`functions/.env`).
+  و `api/paymob-webhook` (HTTP) يتحقق من HMAC-SHA512 والمبلغ والعملة ثم يفعّل الاشتراك مرة واحدة. معطّلة افتراضيًا (أسرار الدالة، `server/.env.example`).
 
 ---
 
@@ -357,7 +369,7 @@ calculateTimeCharge(session, settings, now): {
 5. **وقت محدد (fixed):** لا يُحتسب أكثر من `plannedMinutes` حتى لو ظلت الجلسة مفتوحة بانتظار الدفع؛ الإنهاء المبكر يُحسب بالوقت الفعلي.
 6. **نقل الزبون لجهاز آخر** أو **تغيير النمط single ↔ multi**: يُغلق المقطع الحالي ويُفتح مقطع جديد بالسعر الجديد. لا يضيع أي وقت.
 7. السعر يُنسخ داخل المقطع وقت بدايته (`ratePerHour`)، فتغيير الأسعار لاحقًا لا يؤثر على الجلسات القديمة.
-8. الواجهة تعرض السعر الحي كل ثانية باستخدام نفس الدالة، وعند الإنهاء تحسب Cloud Function القيمة النهائية المعتمدة.
+8. الواجهة تعرض السعر الحي كل ثانية باستخدام نفس الدالة، وعند الإنهاء يحسب السيرفر القيمة النهائية المعتمدة.
 
 **اكتب اختبارات Vitest شاملة لهذه الدالة** (إيقاف، نقل، تغيير نمط، تقريب، حد أدنى، جلسة تعبر منتصف الليل).
 
@@ -376,7 +388,7 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - **بدء الجلسة:** Transaction تتحقق أن الجهاز `available`، تنشئ الجلسة، تحدّث الجهاز، وتنشئ `deviceCommand: power_on` إذا كان للجهاز controller.
 - **وقت محدد (fixed):** عند `plannedMinutes - warningBeforeEndMinutes` يُرسل أمر `warn`، وعند الانتهاء يظهر تنبيه للكاشير ويُرسل `power_off`، وتتحول الجلسة لحالة "انتهى الوقت — بانتظار الدفع".
 - **وقت مفتوح (open):** لا إطفاء تلقائي. الإطفاء عند ضغط "إنهاء".
-- الجدولة: Cloud Function مجدولة كل دقيقة (`onSchedule`) تفحص الجلسات الثابتة المنتهية، **و** الوكيل المحلي يفحص محليًا كل 10 ثوانٍ (احتياطًا لانقطاع النت).
+- الجدولة: مهمة pg_cron كل دقيقة (`api/cron/fixed-sessions`) تفحص الجلسات الثابتة المنتهية، **و** الوكيل المحلي يفحص محليًا كل 10 ثوانٍ (احتياطًا لانقطاع النت).
 
 ---
 
@@ -389,7 +401,7 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 | بيزنس | غير محدود | + فروع متعددة، تطبيق المالك، الولاء، الطباعة، التحكم الذكي | 1,000 ج | 10,000 ج |
 
 - تجربة مجانية **14 يومًا** على باقة برو.
-- **فرض الحدود في مكانين:** الواجهة (إخفاء/قفل الميزة مع رسالة "رقّي باقتك") **و** قواعد Firestore/Functions (منع إنشاء جهاز يتجاوز `maxDevices`).
+- **فرض الحدود في مكانين:** الواجهة (إخفاء/قفل الميزة مع رسالة "رقّي باقتك") **و** قواعد RLS/السيرفر (منع إنشاء جهاز يتجاوز `maxDevices`).
 - عند انتهاء الفترة: `past_due` لمدة `graceDays` مع شريط تحذير، ثم `suspended`: **قراءة فقط** (يرى التقارير ولا يبدأ جلسات جديدة). لا تُحذف أي بيانات.
 - **الدفع في المرحلة الأولى يدوي:** المحل يحوّل عبر إنستا باي/فودافون كاش ويرسل صورة التحويل (Storage)، والـ Super Admin يفعّل من لوحته. ابنِ كود الدفع خلف واجهة `PaymentProvider` ليسهل لاحقًا ربط Paymob/Fawry.
 
@@ -406,9 +418,9 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 ### 9.2 المعمارية
 
 ```
-[تطبيق الويب] ──يكتب──▶ Firestore: deviceCommands (pending)
+[تطبيق الويب] ──السيرفر يكتب──▶ Postgres: device_commands (pending)
                                    │
-                      onSnapshot   ▼
+                Supabase Realtime   ▼
                      [Agent محلي على الشبكة]
                                    │  HTTP عبر الشبكة المحلية
                                    ▼
@@ -421,7 +433,7 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 
 ### 9.3 الوكيل المحلي `agent/`
 
-- يسجّل الدخول بحساب خدمة خاص بالمحل (Custom Token يُولَّد من لوحة المالك عبر "ربط جهاز تحكم" + كود اقتران من 6 أرقام).
+- يسجّل الدخول بحساب Supabase خاص به (يُنشأ عند الاقتران من لوحة المالك عبر "ربط جهاز تحكم" + كود اقتران من 6 أرقام).
 - يستمع لـ `deviceCommands` بحالة `pending` لمحله فقط، ينفّذها، ثم يحدّث الحالة.
 - يرسل `heartbeat` كل 30 ثانية إلى `agents/{agentId}`؛ الواجهة تعرض "التحكم الذكي: متصل/غير متصل".
 - **وضع عدم الاتصال:** يحتفظ بنسخة محلية من الجلسات الجارية ذات الوقت المحدد ويطفئ الشاشات في موعدها حتى لو انقطع النت.
@@ -473,21 +485,22 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 
 ---
 
-## 11. الأمان (firestore.rules)
+## 11. الأمان (Postgres RLS)
 
-- المستخدم لا يقرأ ولا يكتب إلا تحت `tenants/{request.auth.token.tenantId}`.
-- `super_admin` فقط يكتب في `plans` و `tenants/{t}.subscription`.
-- إنشاء/إنهاء الجلسات وإصدار الفواتير وأرقامها عبر **Cloud Functions (Callable)** فقط، وليس كتابة مباشرة من العميل.
+- المخطط والقواعد في `supabase/migrations`. لا صلاحيات افتراضية: قراءة عبر RLS، وكتابة العميل المباشرة محددة **بالأعمدة** (`grant update (…)`).
+- المستخدم لا يقرأ ولا يكتب إلا صفوف `tenant_id = app_metadata.tenant_id`.
+- `super_admin` فقط يكتب في `plans` و `tenants.subscription`.
+- إنشاء/إنهاء الجلسات وإصدار الفواتير وأرقامها عبر **Edge Function `api`** فقط، وليس كتابة مباشرة من العميل.
 - الكاشير لا يعدّل `deviceTypes.rates` ولا `menuItems.pricePiasters` ولا يحذف الفواتير.
 - إذا كان `subscription.status == "suspended"`: منع إنشاء جلسات وطلبات جديدة.
-- اكتب اختبارات قواعد الأمان باستخدام `@firebase/rules-unit-testing`.
+- اختبارات قواعد الأمان في `server/test/rules.test.ts` (تنفّذ الاستعلامات بدور `authenticated` و claims حقيقية ثم تتراجع).
 
 ---
 
 ## 12. العمل دون اتصال
 
-- تفعيل `persistentLocalCache` في Firestore بحيث تستمر الشاشة الرئيسية بالعمل وتُزامَن العمليات عند عودة النت.
-- العمليات التي تمر عبر Functions (بدء/إنهاء الجلسة): إن لم يتوفر اتصال تُكتب في **طابور محلي (IndexedDB)** مع الطابع الزمني المحلي وتُرسل عند عودة الاتصال، ويُعرض شريط "غير متصل — X عمليات بانتظار المزامنة".
+- آخر نتيجة لكل استعلام تُحفظ محليًا (localStorage) فتستمر الشاشة الرئيسية بالعمل بدون نت، وتُحدَّث حيًا عبر Realtime عند عودته.
+- العمليات التي تمر عبر السيرفر (بدء/إنهاء الجلسة): إن لم يتوفر اتصال تُكتب في **طابور محلي (IndexedDB)** مع الطابع الزمني المحلي وتُرسل عند عودة الاتصال، ويُعرض شريط "غير متصل — X عمليات بانتظار المزامنة".
 - الوكيل المحلي مسؤول عن الإطفاء في الموعد حتى بدون نت (القسم 9.3).
 - العمليات القابلة للتأجيل: بدء/إيقاف/استئناف/نقل/تمديد/إنهاء الجلسة وإضافة الطلبات. **الدفع وإغلاق الوردية يحتاجان اتصالًا** (رقم الفاتورة التسلسلي يصدر من السيرفر).
 
@@ -534,6 +547,11 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - [x] تطبيق المالك (Flutter) أو تحسين واجهة الموبايل. — نُفّذت كلوحة مالك ويب (PWA) موبايل-أولًا.
 - [x] الفروع المتعددة.
 - [x] بوابة دفع (Paymob/Fawry) خلف `PaymentProvider`. — Paymob؛ Fawry يُضاف بتنفيذ نفس الواجهة.
+
+### النقل إلى Supabase
+- [x] مخطط Postgres + RLS + اختباراتها، ونقل كل العمليات إلى Edge Function `api` بـ Transactions.
+- [x] تطبيق المحل ولوحة الأدمن والوكيل على `supabase-js` (Realtime بدل onSnapshot)، و pg_cron بدل Functions المجدولة.
+- [x] CI بخدمة Postgres، ونشر عبر Supabase CLI (`DEPLOY.md`).
 
 ---
 

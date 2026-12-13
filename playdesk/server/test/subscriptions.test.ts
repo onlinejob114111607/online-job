@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createStaff } from '../src/handlers/tenants';
 import * as Sub from '../src/handlers/subscriptions';
-import { doc, expectAppError, setSubscription, setupTenant, sql, superAdmin, tenantRow } from './helpers';
+import {
+  doc,
+  expectAppError,
+  setSubscription,
+  setupTenant,
+  sql,
+  superAdmin,
+  tenantRow,
+} from './helpers';
 
 const admin = superAdmin;
 const DAY = 86_400_000;
@@ -44,9 +52,7 @@ describe('الدفع اليدوي والمراجعة', () => {
       reference: 'TX-1',
       proofPath: `${t.tenantId}/proof.jpg`,
     });
-    expect((await doc('payment_requests', requestId))?.amountPiasters).toBe(
-      100_000,
-    );
+    expect((await doc('payment_requests', requestId))?.amountPiasters).toBe(100_000);
 
     await expectCode(
       Sub.submitPaymentRequest(t.owner, {

@@ -334,12 +334,8 @@ describe('Paymob', () => {
       cfg,
       fakeFetch,
     );
-    expect((await doc('payment_requests', a.requestId))?.status).toBe(
-      'rejected',
-    );
-    expect((await doc('payment_requests', b.requestId))?.status).toBe(
-      'pending',
-    );
+    expect((await doc('payment_requests', a.requestId))?.status).toBe('rejected');
+    expect((await doc('payment_requests', b.requestId))?.status).toBe('pending');
 
     await sql`insert into payment_requests
       (tenant_id, plan_id, period, amount_piasters, method, reference, status, created_by)

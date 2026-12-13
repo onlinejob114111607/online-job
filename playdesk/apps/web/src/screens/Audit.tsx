@@ -1,8 +1,7 @@
-import { limit, orderBy } from 'firebase/firestore';
-import { auditLogSchema, paths, toMillis } from '@playdesk/shared';
+import { auditLogSchema, toMillis } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection } from '../lib/firestore';
+import { limit, orderBy, paths, useCollection } from '../lib/db';
 import { dateTime } from '../lib/format';
 import { useStaffNames } from '../lib/useStaff';
 import { Card, Spinner } from '../components/ui';

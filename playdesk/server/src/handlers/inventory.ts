@@ -52,7 +52,13 @@ export function saveStockItem(caller: Caller, input: z.output<typeof saveStockIt
 /** توريد أو تسوية كمية مع سبب يُسجَّل في سجل التدقيق. */
 export function adjustStock(caller: Caller, input: AdjustStockInput) {
   return runOp(caller, 'adjustStock', input, async ({ tx }) => {
-    const item = await getParsed(tx, 'stock_items', caller.tenantId, input.stockItemId, stockItemSchema);
+    const item = await getParsed(
+      tx,
+      'stock_items',
+      caller.tenantId,
+      input.stockItemId,
+      stockItemSchema,
+    );
     if (!item) fail('not-found', 'صنف المخزون غير موجود');
     const qty = Math.round((item.qty + input.delta) * 1000) / 1000;
     await tx`update stock_items set qty = qty + ${input.delta}

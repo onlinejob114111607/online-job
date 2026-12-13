@@ -4,5 +4,5 @@
 
 ```bash
 npx serve apps/landing           # معاينة محلية
-firebase deploy --only hosting:landing
+# النشر: ارفع المجلد كما هو على أي استضافة ملفات ثابتة (Netlify / Vercel / Cloudflare Pages)
 ```

@@ -1,12 +1,10 @@
 packages:
   - 'apps/*'
   - 'packages/*'
-  - 'functions'
+  - 'server'
   - 'agent'
 
 # حزم مسموح لها بتشغيل سكربتات التثبيت
 allowBuilds:
   esbuild: true
-  protobufjs: true
-  '@firebase/util': true
   re2: false

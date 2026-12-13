@@ -1,17 +1,10 @@
 import { useState } from 'react';
-import { where } from 'firebase/firestore';
-import {
-  invoiceSchema,
-  paths,
-  sessionSchema,
-  toMillis,
-  type PaymentMethod,
-} from '@playdesk/shared';
+import { invoiceSchema, sessionSchema, toMillis, type PaymentMethod } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { BranchSwitcher } from '../components/Branches';
 import { useTenant } from '../store/tenant';
 import { useAuth } from '../store/auth';
-import { useCollection } from '../lib/firestore';
+import { paths, useCollection, where } from '../lib/db';
 import { dateTime, money } from '../lib/format';
 import { run } from '../lib/run';
 import { Button, Card, Confirm, Field, MoneyInput, Stat, TextInput } from '../components/ui';

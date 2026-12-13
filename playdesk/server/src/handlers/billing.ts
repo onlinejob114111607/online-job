@@ -97,7 +97,13 @@ export function pay(caller: Caller, input: PayParams) {
       requireFeature(await tenantPlan(tx, tenant), 'loyalty');
       if (!isValidPhone(input.customer.phone)) fail('invalid-argument', 'رقم الهاتف غير صحيح');
       customerId = normalizePhone(input.customer.phone);
-      const existing = await getParsed(tx, 'customers', caller.tenantId, customerId, customerSchema);
+      const existing = await getParsed(
+        tx,
+        'customers',
+        caller.tenantId,
+        customerId,
+        customerSchema,
+      );
       customerBefore = existing ?? {
         points: 0,
         totalSpentPiasters: 0,
@@ -159,7 +165,8 @@ export function pay(caller: Caller, input: PayParams) {
         status: 'available',
         currentSessionId: null,
       });
-      if (customerId) await update(tx, 'sessions', caller.tenantId, input.sessionId, { customerId });
+      if (customerId)
+        await update(tx, 'sessions', caller.tenantId, input.sessionId, { customerId });
     }
     if (customerId && customerBefore && input.customer) {
       const c = {

@@ -3,18 +3,22 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 
-/** إعداد مشروع Firebase (عام وليس سرًا) + بيانات الوكيل بعد الاقتران (سرية: الملف بصلاحية 600). */
+/**
+ * عنوان مشروع Supabase ومفتاحه العام anon (ليسا سرًا)
+ * + حساب الوكيل بعد الاقتران (سري: الملف بصلاحية 600).
+ */
 export const configSchema = z.object({
-  firebase: z.object({
-    apiKey: z.string().min(1),
-    authDomain: z.string().optional(),
-    projectId: z.string().min(1),
-    appId: z.string().optional(),
+  supabase: z.object({
+    url: z.string().url(),
+    anonKey: z.string().min(1),
   }),
-  region: z.string().default('europe-west1'),
-  useEmulators: z.boolean().default(false),
   agent: z
-    .object({ tenantId: z.string(), agentId: z.string(), secret: z.string() })
+    .object({
+      tenantId: z.string(),
+      agentId: z.string(),
+      email: z.string().email(),
+      password: z.string().min(1),
+    })
     .nullable()
     .default(null),
 });
@@ -23,24 +27,21 @@ export type AgentConfig = z.infer<typeof configSchema>;
 export const configPath = (): string =>
   process.env.PLAYDESK_AGENT_CONFIG ?? join(homedir(), '.playdesk-agent.json');
 
-/** يقرأ الملف، ويكمل إعداد Firebase من متغيرات البيئة إن وُجدت. */
+/** يقرأ الملف، ويكمل إعداد Supabase من متغيرات البيئة إن وُجدت. */
 export function loadConfig(): AgentConfig {
   const path = configPath();
   const file: Record<string, unknown> = existsSync(path)
     ? (JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>)
     : {};
   const env = process.env;
-  const fileFirebase = (file.firebase ?? {}) as Record<string, unknown>;
+  const fileSupabase = (file.supabase ?? {}) as Record<string, unknown>;
   return configSchema.parse({
     ...file,
-    firebase: {
-      ...fileFirebase,
-      ...(env.PLAYDESK_FIREBASE_API_KEY && { apiKey: env.PLAYDESK_FIREBASE_API_KEY }),
-      ...(env.PLAYDESK_FIREBASE_PROJECT_ID && { projectId: env.PLAYDESK_FIREBASE_PROJECT_ID }),
-      ...(env.PLAYDESK_FIREBASE_AUTH_DOMAIN && { authDomain: env.PLAYDESK_FIREBASE_AUTH_DOMAIN }),
-      ...(env.PLAYDESK_FIREBASE_APP_ID && { appId: env.PLAYDESK_FIREBASE_APP_ID }),
+    supabase: {
+      ...fileSupabase,
+      ...(env.PLAYDESK_SUPABASE_URL && { url: env.PLAYDESK_SUPABASE_URL }),
+      ...(env.PLAYDESK_SUPABASE_ANON_KEY && { anonKey: env.PLAYDESK_SUPABASE_ANON_KEY }),
     },
-    ...(env.PLAYDESK_USE_EMULATORS && { useEmulators: env.PLAYDESK_USE_EMULATORS === 'true' }),
   });
 }
 

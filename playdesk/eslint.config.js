@@ -5,7 +5,14 @@ import globals from 'globals';
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/lib/**', '**/node_modules/**', '**/*.config.js', '**/*.config.ts'],
+    ignores: [
+      '**/dist/**',
+      '**/lib/**',
+      '**/node_modules/**',
+      '**/*.config.js',
+      '**/*.config.ts',
+      'supabase/functions/api/server.js',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -22,7 +29,11 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    files: ['functions/**/*.ts', 'packages/**/*.ts'],
+    files: ['server/**/*.ts', 'packages/**/*.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['supabase/functions/**/*.ts'],
+    languageOptions: { globals: { Deno: 'readonly' } },
   },
 );

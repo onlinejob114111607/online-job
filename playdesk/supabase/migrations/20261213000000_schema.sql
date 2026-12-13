@@ -549,6 +549,26 @@ begin
   return new;
 end $$;
 
+-- طوابع الوكيل (النبض وتنفيذ الأوامر) من ساعة السيرفر وليس ساعة جهاز المحل
+create or replace function app.server_time_on_agent_write() returns trigger
+language plpgsql as $$
+begin
+  if tg_table_name = 'agents' then
+    if new.last_heartbeat_at is distinct from old.last_heartbeat_at then
+      new.last_heartbeat_at := now();
+    end if;
+  elsif new.executed_at is not null and new.executed_at is distinct from old.executed_at then
+    new.executed_at := now();
+  end if;
+  return new;
+end $$;
+create trigger agents_server_time before update on agents
+  for each row execute function app.server_time_on_agent_write();
+create trigger device_commands_server_time before update on device_commands
+  for each row execute function app.server_time_on_agent_write();
+create trigger print_jobs_server_time before update on print_jobs
+  for each row execute function app.server_time_on_agent_write();
+
 create trigger audit_rate_change after update on device_types
   for each row execute function app.audit_price_change('deviceType.rates', 'rates');
 create trigger audit_menu_price_change after update on menu_items

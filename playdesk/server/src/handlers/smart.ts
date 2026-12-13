@@ -74,7 +74,8 @@ export async function createPairingCode(caller: Caller, input: CreatePairingCode
   const expiresAt = Date.now() + PAIRING_TTL_MS;
   for (let i = 0; i < 5; i++) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const inserted = await sql`insert into pairing_codes (code, tenant_id, name, created_by, expires_at)
+    const inserted =
+      await sql`insert into pairing_codes (code, tenant_id, name, created_by, expires_at)
       values (${code}, ${caller.tenantId}, ${input.name}, ${caller.uid}, ${new Date(expiresAt)})
       on conflict (code) do nothing returning code`;
     if (inserted.length) return { code, expiresAt };
@@ -196,6 +197,7 @@ export async function checkFixedSessions(
 
 /** تنظيف أكواد الاقتران المنتهية (ضمن المهمة المجدولة). */
 export async function cleanupPairingCodes(nowMs: number = Date.now()): Promise<number> {
-  const rows = await db()`delete from pairing_codes where expires_at < ${new Date(nowMs)} returning code`;
+  const rows =
+    await db()`delete from pairing_codes where expires_at < ${new Date(nowMs)} returning code`;
   return rows.length;
 }

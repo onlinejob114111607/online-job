@@ -92,7 +92,8 @@ export async function rows(
   tenantId: string,
   where: Record<string, string | number | boolean> = {},
 ): Promise<Row[]> {
-  let r = (await sql`select * from ${sql(table)} where tenant_id = ${tenantId}`) as unknown as Row[];
+  let r =
+    (await sql`select * from ${sql(table)} where tenant_id = ${tenantId}`) as unknown as Row[];
   for (const [k, v] of Object.entries(where)) r = r.filter((x) => x[k] === v);
   return r;
 }

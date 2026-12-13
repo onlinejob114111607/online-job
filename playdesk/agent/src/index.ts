@@ -1,7 +1,6 @@
-import { signInWithCustomToken } from 'firebase/auth';
 import type { ControllerKind } from '@playdesk/shared';
 import { loadConfig, saveConfig, configPath } from './config';
-import { callable, connect } from './cloud';
+import { callable, connect, signInAgent } from './cloud';
 import { AGENT_VERSION, runAgent } from './agent';
 import { driverFor } from './drivers';
 import { execute } from './executor';
@@ -34,10 +33,14 @@ async function main(argv: string[]): Promise<number> {
         return 1;
       }
       const cfg = loadConfig();
-      const cloud = connect(cfg);
-      const r = await callable(cloud, 'pairAgent', { code, version: AGENT_VERSION });
-      await signInWithCustomToken(cloud.auth, r.token);
-      saveConfig({ ...cfg, agent: { tenantId: r.tenantId, agentId: r.agentId, secret: r.secret } });
+      const r = await callable(cfg, 'pairAgent', { code, version: AGENT_VERSION });
+      const next = {
+        ...cfg,
+        agent: { tenantId: r.tenantId, agentId: r.agentId, email: r.email, password: r.password },
+      };
+      saveConfig(next);
+      // تأكيد أن الحساب يعمل قبل إبلاغ المستخدم بالنجاح
+      await signInAgent(connect(next), next);
       log.info(`تم الربط ✓ (وكيل ${r.agentId}). شغّل الآن: playdesk-agent run`);
       return 0;
     }

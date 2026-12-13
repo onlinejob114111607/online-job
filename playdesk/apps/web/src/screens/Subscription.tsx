@@ -1,20 +1,18 @@
 import { useState } from 'react';
-import { orderBy } from 'firebase/firestore';
-import { ref, uploadBytes } from 'firebase/storage';
 import {
   DEFAULT_PLANS,
-  paths,
   paymentRequestSchema,
   planPrice,
   planSchema,
   toMillis,
   type BillingPeriod,
   type PlanFeatures,
+  PAYMENTS_BUCKET,
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection } from '../lib/firestore';
-import { firebase } from '../lib/firebase';
+import { orderBy, paths, useCollection } from '../lib/db';
+import { supabase } from '../lib/supabase';
 import { callNow } from '../lib/api';
 import { dateTime, money } from '../lib/format';
 import { toast } from '../store/toast';
@@ -50,8 +48,12 @@ export function Subscription() {
     try {
       let proofPath: string | null = null;
       if (file) {
-        proofPath = `tenants/${tenantId}/payments/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
-        await uploadBytes(ref(firebase().storage, proofPath), file, { contentType: file.type });
+        // bucket "payments" بالمسار {tenantId}/{file} (الـ RLS يسمح للمالك بمجلد محله فقط)
+        proofPath = `${tenantId}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+        const { error } = await supabase()
+          .storage.from(PAYMENTS_BUCKET)
+          .upload(proofPath, file, { contentType: file.type });
+        if (error) throw new Error(ar.subscription.uploadFailed);
       }
       await callNow('submitPaymentRequest', {
         planId: chosen,

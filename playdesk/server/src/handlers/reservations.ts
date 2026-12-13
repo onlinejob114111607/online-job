@@ -77,7 +77,13 @@ export function saveReservation(caller: Caller, input: z.output<typeof saveReser
 
 export function setReservationStatus(caller: Caller, input: SetReservationStatusInput) {
   return runOp(caller, 'setReservationStatus', input, async ({ tx }) => {
-    const r = await getParsed(tx, 'reservations', caller.tenantId, input.reservationId, reservationSchema);
+    const r = await getParsed(
+      tx,
+      'reservations',
+      caller.tenantId,
+      input.reservationId,
+      reservationSchema,
+    );
     if (!r) fail('not-found', 'الحجز غير موجود');
     if (!['pending', 'confirmed'].includes(r.status)) {
       fail('failed-precondition', 'لا يمكن تغيير حالة حجز بدأ أو انتهى');
@@ -85,7 +91,9 @@ export function setReservationStatus(caller: Caller, input: SetReservationStatus
     if (input.status === 'cancelled' && !(input.reason ?? '').trim()) {
       fail('invalid-argument', 'إلغاء الحجز يتطلب سببًا');
     }
-    await update(tx, 'reservations', caller.tenantId, input.reservationId, { status: input.status });
+    await update(tx, 'reservations', caller.tenantId, input.reservationId, {
+      status: input.status,
+    });
     if (input.status !== 'confirmed') {
       await auditLog(tx, caller, {
         action: `reservation.${input.status}`,

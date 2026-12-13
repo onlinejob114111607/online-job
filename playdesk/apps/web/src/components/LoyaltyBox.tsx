@@ -4,11 +4,10 @@ import {
   isValidPhone,
   maxRedeemHours,
   normalizePhone,
-  paths,
   redeemValue,
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
-import { useDoc } from '../lib/firestore';
+import { paths, useDoc } from '../lib/db';
 import { money } from '../lib/format';
 import { useTenant } from '../store/tenant';
 import { Field, Segmented, TextInput } from './ui';
@@ -36,7 +35,7 @@ export function LoyaltyBox({
   const [hours, setHours] = useState(0);
   const valid = isValidPhone(phone);
   const norm = valid ? normalizePhone(phone) : null;
-  const customer = useDoc(norm ? `${paths.customers(tenantId)}/${norm}` : null, customerSchema);
+  const customer = useDoc(paths.customers(tenantId), norm, customerSchema);
   const points = customer.data?.points ?? 0;
   const maxHours = Math.min(maxRedeemHours(points, rules.pointsPerFreeHour), 5);
   const effectiveHours = Math.min(hours, maxHours);

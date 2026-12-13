@@ -1,89 +1,99 @@
-# دليل نشر PlayDesk على Firebase (الإنتاج)
+# دليل نشر PlayDesk على Supabase (الإنتاج)
 
-> كل الأوامر من مجلد `playdesk/`. المتطلبات: Node 22، pnpm (`corepack enable`)، وحساب Google.
+> كل الأوامر من مجلد `playdesk/`. المتطلبات: Node 22، pnpm (`corepack enable`)، وحساب على [supabase.com](https://supabase.com).
+> الـ CLI يُشغَّل بـ `npx supabase …` (لا يحتاج تثبيتًا).
 
-## 1. مشروع Firebase
+**لماذا Supabase؟** قاعدة Postgres حقيقية بدون عدّاد قراءات: الخطة المجانية والمدفوعة تُحسب بحجم القاعدة والتخزين،
+وليس بعدد مرات القراءة — فلوحة الأجهزة الحية لا تستهلك حصة مهما فُتحت.
 
-1. من [console.firebase.google.com](https://console.firebase.google.com) أنشئ مشروعًا (مثلًا `playdesk-prod`)، واختر منطقة Firestore **`eur3` أو `europe-west1`** (الأقرب لمصر، والـ Functions مضبوطة على `europe-west1`).
-2. فعّل خطة **Blaze** (الدفع حسب الاستخدام): مطلوبة لـ Cloud Functions والمهام المجدولة. الاستهلاك لمحل أو عدة محلات يبقى غالبًا داخل الحصة المجانية؛ ضع تنبيه ميزانية (Budget alert) من Google Cloud Billing.
-3. **Authentication ← Sign-in method:** فعّل Email/Password.
-4. **Firestore Database:** أنشئ قاعدة بوضع Production (القواعد تُنشر من المستودع).
-5. **Storage:** فعّله (لصور إثبات التحويل).
-6. **Project settings ← Your apps ← Web app:** أنشئ تطبيق ويب وانسخ قيم الإعداد (apiKey, authDomain, projectId, storageBucket, appId).
+## 1. مشروع Supabase
 
-### صلاحية إصدار توكنات الوكيل المحلي
+1. من [supabase.com/dashboard](https://supabase.com/dashboard) أنشئ مشروعًا (مثلًا `playdesk-prod`)، واختر المنطقة **Frankfurt (eu-central-1)** — الأقرب لمصر. احفظ كلمة مرور القاعدة.
+2. **Authentication ← Sign In / Providers ← Email:** فعّله، و**أوقف** "Confirm email" (حسابات الموظفين يُنشئها المالك من التطبيق).
+3. **Authentication ← URL Configuration:** ضع رابط تطبيق المحل في Site URL.
+4. **Project Settings ← API:** انسخ `Project URL` ومفتاح `anon` (عام) — ومفتاح `service_role` (سري: لا يوضع في أي واجهة ولا في المستودع).
 
-دالة `pairAgent` و `agentToken` تصدران Custom Tokens. في Google Cloud Console ← IAM أعطِ حساب الخدمة الافتراضي للـ Functions
-(`<project-number>-compute@developer.gserviceaccount.com`) دور **Service Account Token Creator**. بدونها يفشل ربط الوكيل.
-
-## 2. ربط المستودع بالمشروع
+## 2. قاعدة البيانات والدالة
 
 ```bash
 pnpm install
-npx firebase login
-npx firebase use --add                  # اختر المشروع وسمّه prod
-# مواقع الاستضافة الثلاثة (أنشئ الموقعين الإضافيين من Hosting ← Add another site أو بالأمر):
-npx firebase hosting:sites:create <project-id>-admin
-npx firebase hosting:sites:create <project-id>-landing
-npx firebase target:apply hosting web     <project-id>
-npx firebase target:apply hosting admin   <project-id>-admin
-npx firebase target:apply hosting landing <project-id>-landing
+npx supabase login
+npx supabase link --project-ref <project-ref>        # من رابط المشروع
+npx supabase db push                                 # المخطط + RLS + الباقات + المهام المجدولة
+
+# أسرار الدالة (انظر server/.env.example)
+cp server/.env.example server/.env                   # املأ CRON_SECRET (openssl rand -hex 32) و Paymob إن وُجد
+npx supabase secrets set --env-file server/.env
+
+pnpm --filter @playdesk/server build                 # يجمّع السيرفر في supabase/functions/api/server.js
+npx supabase functions deploy api --no-verify-jwt    # الدالة تتحقق من المستخدم بنفسها
 ```
 
-> صفحة الهبوط تستنتج رابط التطبيق من اسم موقعها (`xxx-landing.web.app` ← `xxx.web.app`)؛ لو استخدمت دومين خاص عدّل `APP_URL` في `apps/landing/index.html`.
+### المهام المجدولة (مرة واحدة)
 
-## 3. ملفات البيئة (لا تُرفع للمستودع)
+`db push` يجدول مهمتين عبر pg_cron: فحص الجلسات الثابتة كل دقيقة، وتحديث الاشتراكات يوميًا 00:10 بتوقيت القاهرة.
+تحتاجان رابط المشروع وسر المهام في Vault. من **SQL Editor** شغّل:
+
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co', 'playdesk_project_url');
+select vault.create_secret('<نفس قيمة CRON_SECRET>', 'playdesk_cron_secret');
+```
+
+لو لم تُفعَّل pg_cron / pg_net تلقائيًا: **Database ← Extensions** فعّلهما ثم أعد `npx supabase db push`
+(أو شغّل محتوى `supabase/migrations/20261213000200_cron.sql` من SQL Editor).
+للتأكد: `select * from cron.job_run_details order by start_time desc limit 5;`
+
+## 3. حساب مدير النظام (Super Admin)
 
 ```bash
-cp .env.example apps/web/.env.local       # قيم تطبيق الويب + VITE_USE_EMULATORS=false
+SUPABASE_URL=https://<project-ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<service_role> \
+  node server/scripts/create-super-admin.mjs admin@example.com 'كلمة-مرور-قوية'
+```
+
+لا تحفظ مفتاح `service_role` في ملف داخل المستودع؛ مرّره في سطر الأمر فقط.
+
+## 4. الواجهات
+
+```bash
+cp .env.example apps/web/.env.local          # VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY + أرقام التحويل
 cp apps/admin/.env.example apps/admin/.env.local
-cp functions/.env.example functions/.env  # اختياري: Paymob
-```
-
-- `VITE_USE_EMULATORS=false` في الإنتاج.
-- `VITE_PAY_INSTAPAY` / `VITE_PAY_VODAFONE_CASH`: أرقام استلام تحويلات الاشتراك.
-- Paymob (اختياري): املأ المفاتيح في `functions/.env` واجعل `PAYMOB_ENABLED=true`، ثم `VITE_PAYMOB_ENABLED=true` في الويب.
-  بعد أول نشر ضع رابط `paymobWebhook` في `PAYMOB_NOTIFICATION_URL` وفي لوحة Paymob (Transaction processed callback) ثم انشر الـ Functions مرة أخرى.
-
-## 4. البناء والنشر
-
-```bash
-pnpm lint && pnpm typecheck && pnpm test    # اختبارات Functions تحتاج Java 21+
+pnpm lint && pnpm typecheck && pnpm test     # اختبارات السيرفر تحتاج Postgres محلي (PG_ADMIN_URL)
 pnpm build
-npx firebase deploy                          # القواعد + الفهارس + Functions + Storage + الاستضافة
 ```
 
-نشر جزئي: `npx firebase deploy --only hosting:web` أو `--only functions` أو `--only firestore:rules`.
-الفهارس المركّبة قد تأخذ بضع دقائق لتصبح جاهزة بعد أول نشر.
+الناتج ملفات ثابتة — ارفعها على أي استضافة (Cloudflare Pages / Netlify / Vercel، كلها مجانية لهذا الحجم):
 
-## 5. حساب مدير النظام (Super Admin)
+| الموقع      | المجلد            | ملاحظة                                                               |
+| ----------- | ----------------- | -------------------------------------------------------------------- |
+| تطبيق المحل | `apps/web/dist`   | فعّل إعادة توجيه كل المسارات إلى `/index.html` (SPA)                  |
+| لوحة الأدمن | `apps/admin/dist` |                                                                      |
+| صفحة الهبوط | `apps/landing`    | تستنتج رابط التطبيق `app.<domain>`، أو عدّل `APP_URL` في `index.html` |
 
-```bash
-# حساب خدمة: Project settings ← Service accounts ← Generate new private key (احفظه خارج المستودع)
-GOOGLE_APPLICATION_CREDENTIALS=~/keys/playdesk-sa.json GCLOUD_PROJECT=<project-id> \
-  node functions/scripts/create-super-admin.mjs admin@example.com 'كلمة-مرور-قوية'
-```
+بعدها أضف رابط تطبيق المحل ولوحة الأدمن في **Authentication ← URL Configuration**.
 
-السكربت يزرع الباقات الافتراضية (ستارتر/برو/بيزنس) إن لم تكن موجودة. ادخل بعدها لوحة الأدمن على `https://<project-id>-admin.web.app`.
+### Paymob (اختياري)
 
-## 6. أول محل («مكانك»)
+اجعل `PAYMOB_ENABLED=true` في `server/.env` و `VITE_PAYMOB_ENABLED=true` في الويب، وضع
+`https://<project-ref>.supabase.co/functions/v1/api/paymob-webhook` في `PAYMOB_NOTIFICATION_URL`
+وفي لوحة Paymob (Transaction processed callback)، ثم أعد `supabase secrets set`.
 
-1. صاحب المحل يفتح `https://<project-id>.web.app`، ينشئ حسابًا، ويكمل التسجيل (الأجهزة والأسعار) — تبدأ تجربة 14 يومًا على برو.
+## 5. أول محل («مكانك»)
+
+1. صاحب المحل يفتح تطبيق المحل، ينشئ حسابًا، ويكمل التسجيل (الأجهزة والأسعار) — تبدأ تجربة 14 يومًا على برو.
 2. من الإعدادات: المنيو، الموظفون، وتثبيت التطبيق على اللابتوب (PWA: زر التثبيت في شريط العنوان).
 3. للتحكم الذكي (باقة بيزنس): اتبع `agent/README.md` و `firmware/README.md`.
 
-## 7. النشر التلقائي من GitHub (اختياري)
+## 6. النشر التلقائي من GitHub (اختياري)
 
-- `.github/workflows/playdesk-ci.yml` يشغّل الفحص والاختبارات على كل تعديل داخل `playdesk/`.
-- `.github/workflows/playdesk-deploy.yml` نشر يدوي من تبويب Actions. يحتاج في إعدادات الريبو:
-  - Secret `FIREBASE_SERVICE_ACCOUNT` (JSON حساب خدمة بدور Firebase Admin + Cloud Functions Admin + Service Account User).
-  - Secret `PLAYDESK_FUNCTIONS_ENV` (اختياري، محتوى `functions/.env`).
-  - Variables: `FIREBASE_PROJECT_ID` وقيم `VITE_*`.
+- `.github/workflows/playdesk-ci.yml` يشغّل الفحص والاختبارات (مع خدمة Postgres) على كل تعديل داخل `playdesk/`.
+- `.github/workflows/playdesk-deploy.yml` نشر يدوي من تبويب Actions (migrations + الدالة وأسرارها، ويرفع الواجهات كـ Artifacts). يحتاج في إعدادات الريبو:
+  - Secrets: `SUPABASE_ACCESS_TOKEN` و `SUPABASE_DB_PASSWORD` و `PLAYDESK_SERVER_ENV` (محتوى `server/.env`).
+  - Variables: `SUPABASE_PROJECT_REF` وقيم `VITE_*`.
 
 > تنبيه: هذا المستودع يُنشر أيضًا على GitHub Pages، وأي ملف في `playdesk/` مرئي للعامة إن كان الريبو عامًا. لا تضع أي مفاتيح في ملفات مرفوعة.
 
-## 8. ما بعد النشر
+## 7. ما بعد النشر
 
-- **النسخ الاحتياطي:** فعّل Firestore scheduled backups (Firestore ← Disaster recovery) يوميًا.
-- **المراقبة:** Functions ← Logs؛ و `updateSubscriptions` تعمل يوميًا 00:10 و `fixedSessionsTick` كل دقيقة.
-- **الدومين:** Hosting ← Add custom domain لكل موقع.
+- **النسخ الاحتياطي:** الخطة المجانية تحتفظ بنسخ يومية محدودة؛ للإنتاج فعّل Point-in-Time Recovery (خطة Pro)، أو صدّر دوريًا بـ `npx supabase db dump`.
+- **المراقبة:** Edge Functions ← api ← Logs، و `cron.job_run_details` للمهام المجدولة.
+- **تنبيه الخطة المجانية:** المشروع المجاني يتوقف مؤقتًا بعد أسبوع بلا نشاط — محل يعمل يوميًا لن يتأثر، لكن مشروع تجريبي مهمل قد يحتاج "Restore".

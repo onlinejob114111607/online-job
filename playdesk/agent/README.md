@@ -8,10 +8,11 @@
 
 ## كيف يعمل
 
-- يسجّل الدخول بحساب خدمة خاص بالمحل (Custom Token بدور `agent`) بعد اقتران بكود من 6 أرقام.
-- يستمع لـ `deviceCommands` بحالة `pending` لمحله، ينفّذها، ويحدّثها إلى `done` / `failed`
+- يسجّل الدخول بحساب Supabase خاص به (دور `agent` في `app_metadata`) يُنشأ عند الاقتران بكود من 6 أرقام.
+  قواعد RLS تسمح له فقط بقراءة بيانات تشغيل محله وتحديث نتيجة الأوامر ونبضه.
+- يستمع (Supabase Realtime + إعادة جلب كل 30 ثانية) لجدول `device_commands` بحالة `pending` لمحله، ينفّذها، ويحدّثها إلى `done` / `failed`
   (3 محاولات، ثم تنبيه للكاشير في التطبيق).
-- نبض كل 30 ثانية إلى `agents/{agentId}` ← التطبيق يعرض "التحكم الذكي: متصل/غير متصل".
+- نبض كل 30 ثانية إلى صفه في جدول `agents` (الوقت من ساعة السيرفر) ← التطبيق يعرض "التحكم الذكي: متصل/غير متصل".
 - **وضع عدم الاتصال:** نسخة محلية من جلسات الوقت المحدد، وفحص كل 10 ثوانٍ يطفئ الشاشات في موعدها
   حتى لو انقطع النت (ومع وجود النت ينتظر أمر السحابة أولًا حتى لا يتكرر التنبيه).
 - الأوامر الأقدم من 10 دقائق (عدا الإطفاء) تُتجاهل حتى لا تُشغَّل شاشة بأمر قديم بعد عودة النت.
@@ -29,9 +30,10 @@ pnpm --filter @playdesk/agent build
 
 ### 1) الإعداد
 
-انسخ `agent/config.example.json` إلى `~/.playdesk-agent.json` واملأ إعدادات Firebase (نفس قيم تطبيق الويب
-`VITE_FIREBASE_*` — وهي عامة وليست أسرارًا). أو استخدم متغيرات البيئة:
-`PLAYDESK_FIREBASE_API_KEY` و `PLAYDESK_FIREBASE_PROJECT_ID` و `PLAYDESK_FIREBASE_AUTH_DOMAIN` و `PLAYDESK_FIREBASE_APP_ID`.
+انسخ `agent/config.example.json` إلى `~/.playdesk-agent.json` واكتب عنوان مشروع Supabase ومفتاح `anon`
+(نفس قيم تطبيق الويب `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY` — وهي عامة وليست أسرارًا).
+أو استخدم متغيرات البيئة: `PLAYDESK_SUPABASE_URL` و `PLAYDESK_SUPABASE_ANON_KEY`.
+**لا تضع مفتاح `service_role` في الوكيل أبدًا.**
 
 ### 2) الاقتران
 
@@ -41,7 +43,7 @@ pnpm --filter @playdesk/agent build
 node agent/dist/index.js pair 123456
 ```
 
-يُحفظ سر الوكيل في ملف الإعداد بصلاحية `600`. **لا تشاركه ولا ترفعه للمستودع.**
+يُحفظ بريد وكلمة مرور حساب الوكيل في ملف الإعداد بصلاحية `600`. **لا تشاركه ولا ترفعه للمستودع.**
 إلغاء الربط من نفس الشاشة يوقف الوكيل فورًا.
 
 ### 3) التشغيل كخدمة دائمة
@@ -85,7 +87,7 @@ node agent/dist/index.js test esp32 192.168.1.60 status --key <X-Key>
 
 ```bash
 pnpm --filter @playdesk/agent test        # اختبارات الـ drivers (خادم HTTP حقيقي) والمنطق
-PLAYDESK_USE_EMULATORS=true node agent/dist/index.js run   # مع محاكيات Firebase
+PLAYDESK_SUPABASE_URL=http://127.0.0.1:54321 PLAYDESK_SUPABASE_ANON_KEY=... node agent/dist/index.js run   # مع supabase start
 ```
 
 ## الطباعة الحرارية (باقة بيزنس)

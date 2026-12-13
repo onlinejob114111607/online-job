@@ -14,10 +14,16 @@ import { assertCanOperate, auditLog, runOp } from '../lib/tx';
 import { isUnpaid, loadDevice, loadSession } from './sessions';
 
 /** قراءة عدة صفوف من محل بالمعرّفات (المعرّفات غير الصالحة تُتجاهل). */
-export async function getMany(tx: Sql, table: string, tenantId: string, ids: string[]): Promise<Map<string, Row>> {
+export async function getMany(
+  tx: Sql,
+  table: string,
+  tenantId: string,
+  ids: string[],
+): Promise<Map<string, Row>> {
   const valid = [...new Set(ids.filter(isUuid))];
   if (!valid.length) return new Map();
-  const rows = await tx`select * from ${tx(table)} where tenant_id = ${tenantId} and id in ${tx(valid)}`;
+  const rows =
+    await tx`select * from ${tx(table)} where tenant_id = ${tenantId} and id in ${tx(valid)}`;
   return new Map(rows.map((r) => [String(r.id), r as Row]));
 }
 
@@ -34,7 +40,12 @@ export function addOrder(caller: Caller, input: AddOrderInput) {
       }
     }
 
-    const rows = await getMany(tx, 'menu_items', caller.tenantId, input.items.map((l) => l.itemId));
+    const rows = await getMany(
+      tx,
+      'menu_items',
+      caller.tenantId,
+      input.items.map((l) => l.itemId),
+    );
     const menu = input.items.map((line) => {
       const row = rows.get(line.itemId);
       if (!row) fail('not-found', 'صنف غير موجود في المنيو');
@@ -129,4 +140,3 @@ async function applyStock(
     await tx`update stock_items set qty = qty + ${delta} where tenant_id = ${tenantId} and id = ${id}`;
   }
 }
-

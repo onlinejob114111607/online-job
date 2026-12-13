@@ -9,7 +9,7 @@ import {
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { money } from '../lib/format';
-import type { WithId } from '../lib/firestore';
+import type { WithId } from '../lib/db';
 
 const statusStyle: Record<DeviceStatus, string> = {
   available: 'border-available/70',

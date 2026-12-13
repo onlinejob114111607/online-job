@@ -1,18 +1,14 @@
 import { useState } from 'react';
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
-import { firebase } from '../lib/firebase';
+import { supabase } from '../lib/supabase';
 import { ar } from '../i18n/ar';
 import { Button, Card, Field, TextInput } from '../components/ui';
 
+/** رموز أخطاء Supabase Auth → رسالة عربية */
 function authMessage(code: string): string {
-  if (code.includes('email-already-in-use')) return ar.auth.emailInUse;
-  if (code.includes('weak-password')) return ar.auth.weakPassword;
-  if (
-    code.includes('invalid') ||
-    code.includes('user-not-found') ||
-    code.includes('wrong-password')
-  )
-    return ar.auth.invalid;
+  if (code.includes('already') || code === 'email_exists') return ar.auth.emailInUse;
+  if (code.includes('weak_password')) return ar.auth.weakPassword;
+  if (code === 'email_not_confirmed') return ar.auth.confirmEmail;
+  if (code.includes('invalid')) return ar.auth.invalid;
   return ar.errors.generic;
 }
 
@@ -28,11 +24,15 @@ export function Login() {
     setBusy(true);
     setError('');
     try {
-      const { auth } = firebase();
-      if (mode === 'login') await signInWithEmailAndPassword(auth, email.trim(), password);
-      else await createUserWithEmailAndPassword(auth, email.trim(), password);
-    } catch (err) {
-      setError(authMessage((err as { code?: string }).code ?? ''));
+      const auth = supabase().auth;
+      const creds = { email: email.trim(), password };
+      const { data, error } =
+        mode === 'login' ? await auth.signInWithPassword(creds) : await auth.signUp(creds);
+      if (error) setError(authMessage(error.code ?? error.message));
+      // تأكيد البريد مفعّل في المشروع: لا جلسة حتى يضغط الرابط
+      else if (mode === 'register' && !data.session) setError(ar.auth.confirmEmail);
+    } catch {
+      setError(ar.errors.network);
     } finally {
       setBusy(false);
     }

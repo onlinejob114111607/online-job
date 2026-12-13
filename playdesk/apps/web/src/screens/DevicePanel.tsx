@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { where } from 'firebase/firestore';
 import {
   calculateTimeCharge,
   fixedRemainingMs,
   formatDuration,
   orderSchema,
-  paths,
   reservationSchema,
   type Device,
   type PaymentMethod,
@@ -15,7 +13,7 @@ import {
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection, useDoc, type WithId } from '../lib/firestore';
+import { paths, useCollection, useDoc, where, type WithId } from '../lib/db';
 import { money } from '../lib/format';
 import { run } from '../lib/run';
 import {
@@ -444,7 +442,8 @@ function Checkout({
   });
   // عربون حجز VIP يُقترح كخصم مرة واحدة
   const reservation = useDoc(
-    session.reservationId ? `${paths.reservations(tenantId)}/${session.reservationId}` : null,
+    paths.reservations(tenantId),
+    session.reservationId,
     reservationSchema,
   ).data;
   const depositApplied = useRef(false);

@@ -31,7 +31,11 @@ describe('المخزون', () => {
     });
     expect((await doc('stock_items', stockItemId))?.qty).toBeCloseTo(1.94);
     const order = await doc('orders', orderId);
-    expect((order?.items as unknown[])[0]).toMatchObject({ stockItemId, stockQty: 0.02, unitCostPiasters: 800 });
+    expect((order?.items as unknown[])[0]).toMatchObject({
+      stockItemId,
+      stockQty: 0.02,
+      unitCostPiasters: 800,
+    });
 
     await cancelOrder(t.cashier, { ...op(), orderId, reason: 'خطأ في الطلب' });
     expect((await doc('stock_items', stockItemId))?.qty).toBeCloseTo(2);
@@ -134,9 +138,7 @@ describe('حجوزات VIP', () => {
       discountPiasters: 0,
       paymentMethod: 'cash',
     });
-    expect((await doc('reservations', reservationId))?.status).toBe(
-      'completed',
-    );
+    expect((await doc('reservations', reservationId))?.status).toBe('completed');
   });
 
   it('الإلغاء يتطلب سببًا ويُسجّل', async () => {
@@ -163,9 +165,7 @@ describe('حجوزات VIP', () => {
       status: 'cancelled',
       reason: 'اعتذر العميل',
     });
-    expect((await doc('reservations', reservationId))?.status).toBe(
-      'cancelled',
-    );
+    expect((await doc('reservations', reservationId))?.status).toBe('cancelled');
   });
 });
 
@@ -198,8 +198,6 @@ describe('المصاريف والطلبات في التقارير', () => {
     });
     const order = await doc('orders', orderId);
     expect(order).toMatchObject({ status: 'billed', invoiceId });
-    expect(order?.businessDay).toBe(
-      (await doc('invoices', invoiceId))?.businessDay,
-    );
+    expect(order?.businessDay).toBe((await doc('invoices', invoiceId))?.businessDay);
   });
 });

@@ -23,6 +23,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # قاعدة Postgres لاختبارات السيرفر وقواعد RLS (المخطط يُطبَّق من supabase/migrations)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
 
@@ -37,12 +49,6 @@ jobs:
         with:
           path: ~/.local/share/pnpm/store
           key: pnpm-${{ runner.os }}-${{ hashFiles('playdesk/pnpm-lock.yaml') }}
-
-      # محاكيات Firebase تحتاج Java
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -64,5 +70,5 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Functions + security rules (Firebase emulators)
-        run: pnpm --filter @playdesk/functions test
+      - name: Server + RLS rules (Postgres)
+        run: pnpm --filter @playdesk/server test

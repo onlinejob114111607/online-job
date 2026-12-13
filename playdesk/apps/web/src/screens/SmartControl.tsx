@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { limit, orderBy } from 'firebase/firestore';
 import {
   deviceCommandSchema,
-  paths,
   toMillis,
   type ControllerKind,
   type Device,
@@ -10,7 +8,7 @@ import {
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection, type WithId } from '../lib/firestore';
+import { limit, orderBy, paths, useCollection, type WithId } from '../lib/db';
 import { callNow } from '../lib/api';
 import { dateTime, clock } from '../lib/format';
 import { useAgents } from '../lib/useSmart';

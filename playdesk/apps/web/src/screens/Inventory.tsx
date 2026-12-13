@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { orderBy } from 'firebase/firestore';
-import { paths, stockItemSchema, type StockItem, type StockUnit } from '@playdesk/shared';
+import { stockItemSchema, type StockItem, type StockUnit } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection, type WithId } from '../lib/firestore';
+import { orderBy, paths, useCollection, type WithId } from '../lib/db';
 import { money } from '../lib/format';
 import { run } from '../lib/run';
 import { Locked } from '../components/Locked';

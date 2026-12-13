@@ -6,7 +6,17 @@ import * as S from '../src/handlers/sessions';
 import { addOrder, cancelOrder } from '../src/handlers/orders';
 import { pay } from '../src/handlers/billing';
 import { closeShift, openShift } from '../src/handlers/shifts';
-import { doc, expectAppError, MIN, op, rows, setSubscription, setupTenant, sql, user } from './helpers';
+import {
+  doc,
+  expectAppError,
+  MIN,
+  op,
+  rows,
+  setSubscription,
+  setupTenant,
+  sql,
+  user,
+} from './helpers';
 
 describe('دورة الجلسة الكاملة', () => {
   it('معيار القبول 1: PS5 → إيقاف 5 د → نقل لـ PS4 → قهوتين → إنهاء → فاتورة صحيحة', async () => {

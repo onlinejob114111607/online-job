@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { doc, setDoc } from 'firebase/firestore';
 import {
   DEFAULT_PLANS,
-  paths,
+  tables,
   piastersToPounds,
   planSchema,
   poundsToPiasters,
@@ -10,7 +9,7 @@ import {
   type PlanFeatures,
 } from '@playdesk/shared';
 import { ar } from '../ar';
-import { db } from '../firebase';
+import { supabase } from '../supabase';
 import { usePlans } from '../data';
 import { Button, Card, inputClass } from '../ui';
 
@@ -49,7 +48,18 @@ function PlanEditor({ id, initial }: { id: string; initial: Plan }) {
       return;
     }
     try {
-      await setDoc(doc(db, paths.plan(id)), parsed.data);
+      const d = parsed.data;
+      const { error } = await supabase.from(tables.plans).upsert({
+        id,
+        name: d.name,
+        display_name: d.displayName,
+        price_monthly_piasters: d.priceMonthlyPiasters,
+        price_yearly_piasters: d.priceYearlyPiasters,
+        limits: d.limits,
+        features: d.features,
+        active: d.active,
+      });
+      if (error) throw error;
       setMsg(ar.plans.saved);
     } catch {
       setMsg(ar.common.error);

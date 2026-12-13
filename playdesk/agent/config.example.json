@@ -1,11 +1,7 @@
 {
-  "firebase": {
-    "apiKey": "<من إعدادات مشروع Firebase — Web app>",
-    "authDomain": "<project-id>.firebaseapp.com",
-    "projectId": "<project-id>",
-    "appId": "<app-id>"
+  "supabase": {
+    "url": "https://<project-ref>.supabase.co",
+    "anonKey": "<المفتاح العام anon من Project Settings → API>"
   },
-  "region": "europe-west1",
-  "useEmulators": false,
   "agent": null
 }

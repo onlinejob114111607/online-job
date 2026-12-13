@@ -20,7 +20,11 @@ export async function registerTenant(
   user: AuthUser,
   input: RegisterTenantInput,
 ): Promise<{ tenantId: string }> {
-  if (user.claims?.tenantId || user.claims?.role === 'super_admin' || user.claims?.role === 'agent') {
+  if (
+    user.claims?.tenantId ||
+    user.claims?.role === 'super_admin' ||
+    user.claims?.role === 'agent'
+  ) {
     fail('already-exists', 'هذا الحساب مرتبط بمحل بالفعل');
   }
   const totalDevices = input.deviceTypes.reduce((n, t) => n + t.count, 0);

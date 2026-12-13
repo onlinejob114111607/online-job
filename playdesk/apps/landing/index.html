@@ -656,13 +656,14 @@
     </footer>
 
     <script>
-      // رابط تطبيق المحل: يُضبط هنا بعد النشر. الافتراضي يحوّل <site>-landing.web.app إلى <site>.web.app
+      // رابط تطبيق المحل: يُضبط هنا بعد النشر. الافتراضي يحوّل www.<domain> أو <domain> إلى app.<domain>
       var APP_URL = '';
       if (!APP_URL) {
-        var h = location.hostname;
-        APP_URL = /-landing\.(web\.app|firebaseapp\.com)$/.test(h)
-          ? location.protocol + '//' + h.replace('-landing.', '.') + '/'
-          : '/';
+        var h = location.hostname.replace(/^www\./, '');
+        APP_URL =
+          h.indexOf('.') > 0 && !/^\d+(\.\d+)+$/.test(h)
+            ? location.protocol + '//app.' + h + '/'
+            : '/';
       }
       document.querySelectorAll('.js-app').forEach(function (a) {
         a.href = APP_URL;
