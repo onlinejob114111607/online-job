@@ -1,0 +1,18 @@
+# systemd (Raspberry Pi / Linux): انسخه إلى /etc/systemd/system/ ثم:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now playdesk-agent
+[Unit]
+Description=PlayDesk local agent (screen control)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/playdesk/agent
+Environment=PLAYDESK_AGENT_CONFIG=/home/pi/.playdesk-agent.json
+ExecStart=/usr/bin/node /opt/playdesk/agent/dist/index.js run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

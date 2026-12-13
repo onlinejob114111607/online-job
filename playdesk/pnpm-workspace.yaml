@@ -1,0 +1,10 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+  - 'server'
+  - 'agent'
+
+# حزم مسموح لها بتشغيل سكربتات التثبيت
+allowBuilds:
+  esbuild: true
+  re2: false

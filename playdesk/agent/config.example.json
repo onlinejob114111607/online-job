@@ -1,0 +1,7 @@
+{
+  "supabase": {
+    "url": "https://<project-ref>.supabase.co",
+    "anonKey": "<المفتاح العام anon من Project Settings → API>"
+  },
+  "agent": null
+}

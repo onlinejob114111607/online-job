@@ -1,0 +1,12 @@
+{
+  "projects": { "default": "demo-playdesk" },
+  "targets": {
+    "demo-playdesk": {
+      "hosting": {
+        "web": ["demo-playdesk"],
+        "admin": ["demo-playdesk-admin"],
+        "landing": ["demo-playdesk-landing"]
+      }
+    }
+  }
+}

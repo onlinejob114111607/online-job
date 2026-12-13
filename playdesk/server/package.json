@@ -1,0 +1,24 @@
+{
+  "name": "@playdesk/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "esbuild src/edge.ts --bundle --platform=neutral --target=es2022 --format=esm --main-fields=module,main --outfile=../supabase/functions/api/server.js --external:postgres --external:node:* --alias:@playdesk/shared=../packages/shared/src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "postgres": "3.4.5",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.24.2",
+    "typescript": "~5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
