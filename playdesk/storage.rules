@@ -1,6 +1,22 @@
 rules_version = '2';
+
+// صور إثبات التحويل: tenants/{t}/payments/{file}
 service firebase.storage {
   match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isSuperAdmin() { return signedIn() && request.auth.token.role == 'super_admin'; }
+    function isOwner(t) {
+      return signedIn() && request.auth.token.tenantId == t && request.auth.token.role == 'owner';
+    }
+
+    match /tenants/{t}/payments/{file} {
+      allow read: if isOwner(t) || isSuperAdmin();
+      allow create: if isOwner(t)
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow update, delete: if false;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

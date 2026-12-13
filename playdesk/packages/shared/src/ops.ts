@@ -3,7 +3,8 @@ import { playModeSchema } from './schemas/devices';
 import { sessionModeSchema } from './schemas/sessions';
 import { paymentMethodSchema } from './schemas/billing';
 import { roleSchema } from './schemas/platform';
-import { billingRoundingSchema } from './schemas/tenant';
+import { billingRoundingSchema, subscriptionStatusSchema } from './schemas/tenant';
+import { billingPeriodSchema, transferMethodSchema } from './schemas/payments';
 import { idSchema, piastersSchema } from './schemas/common';
 
 /**
@@ -146,6 +147,42 @@ export const updateSettingsInput = z.object({
   receiptFooter: z.string().max(300),
 });
 
+// ---------- المرحلة 2: الباقات والاشتراكات ----------
+
+export const createDeviceInput = z.object({
+  label: z.string().trim().min(1).max(40),
+  typeId: idSchema,
+});
+
+export const submitPaymentRequestInput = z.object({
+  planId: idSchema,
+  period: billingPeriodSchema,
+  method: transferMethodSchema.exclude(['paymob']),
+  reference: z.string().trim().max(100).default(''),
+  proofPath: z.string().max(300).nullable(),
+});
+
+export const adminReviewPaymentInput = z.object({
+  tenantId: idSchema,
+  requestId: idSchema,
+  approve: z.boolean(),
+  note: z.string().trim().max(300).nullish(),
+});
+
+export const adminSetSubscriptionInput = z.object({
+  tenantId: idSchema,
+  status: subscriptionStatusSchema.optional(),
+  planId: idSchema.optional(),
+  period: billingPeriodSchema.optional(),
+  /** نهاية الفترة الجديدة (ms) */
+  currentPeriodEnd: z.number().int().positive().optional(),
+});
+
+export type CreateDeviceInput = z.infer<typeof createDeviceInput>;
+export type SubmitPaymentRequestInput = z.input<typeof submitPaymentRequestInput>;
+export type AdminReviewPaymentInput = z.infer<typeof adminReviewPaymentInput>;
+export type AdminSetSubscriptionInput = z.infer<typeof adminSetSubscriptionInput>;
+
 export type RegisterTenantInput = z.infer<typeof registerTenantInput>;
 export type CreateStaffInput = z.infer<typeof createStaffInput>;
 export type OpenShiftInput = z.infer<typeof openShiftInput>;
@@ -175,6 +212,10 @@ export interface CallableInputs {
   addOrder: AddOrderInput;
   cancelOrder: CancelOrderInput;
   pay: PayInput;
+  createDevice: CreateDeviceInput;
+  submitPaymentRequest: SubmitPaymentRequestInput;
+  adminReviewPayment: AdminReviewPaymentInput;
+  adminSetSubscription: AdminSetSubscriptionInput;
 }
 
 export interface CallableOutputs {
@@ -192,6 +233,10 @@ export interface CallableOutputs {
   addOrder: { orderId: string; totalPiasters: number };
   cancelOrder: { ok: true };
   pay: { invoiceId: string; number: number; totalPiasters: number };
+  createDevice: { deviceId: string };
+  submitPaymentRequest: { requestId: string };
+  adminReviewPayment: { ok: true };
+  adminSetSubscription: { ok: true };
 }
 
 export type CallableName = keyof CallableInputs;

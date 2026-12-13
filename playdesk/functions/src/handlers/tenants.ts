@@ -11,6 +11,7 @@ import {
 import { auth, db } from '../lib/admin';
 import type { AuthInfo, Caller } from '../lib/caller';
 import { fail } from '../lib/errors';
+import { assertUserLimit } from './subscriptions';
 
 const MAX_DEVICES_ON_REGISTER = 60;
 
@@ -56,6 +57,7 @@ export async function registerTenant(
         trialEndsAt: trialEnd,
         currentPeriodEnd: trialEnd,
         graceDays: 3,
+        period: 'monthly',
       },
       createdAt: FieldValue.serverTimestamp(),
     });
@@ -97,6 +99,7 @@ export async function createStaff(
   caller: Caller,
   input: CreateStaffInput,
 ): Promise<{ uid: string }> {
+  await assertUserLimit(caller.tenantId);
   let uid: string;
   try {
     const created = await auth.createUser({

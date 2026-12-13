@@ -131,7 +131,8 @@ tenants/{tenantId}
     status: "trial" | "active" | "past_due" | "suspended" | "cancelled",
     trialEndsAt: Timestamp | null,
     currentPeriodEnd: Timestamp,
-    graceDays: 3
+    graceDays: 3,
+    period: "monthly" | "yearly"   # أُضيف في المرحلة 2 (لحساب MRR والتجديد)
   }
   createdAt
 ```
@@ -258,6 +259,22 @@ tenants/{t}/ops/{opId}
 - السيرفر يقبل `at` فقط إذا كان خلال آخر 24 ساعة ولا يسبق الآن بأكثر من دقيقتين، وإلا يستخدم وقت السيرفر. ويرفض أي عملية أقدم من آخر عملية على نفس الجلسة.
 - **"بانتظار الدفع"** ليست حالة مخزنة: الجلسة `ended` والجهاز ما زال `busy` و `currentSessionId` يشير إليها. الدفع يحرّر الجهاز.
 - إلغاء جلسة لا يلغي طلباتها: تُفصل (`sessionId = null`) وتبقى مفتوحة لتُدفع كطلبات مستقلة.
+
+### 5.9 طلبات الدفع اليدوي — أُضيف في المرحلة 2
+
+```
+tenants/{t}/paymentRequests/{id}
+  planId, period: "monthly" | "yearly", amountPiasters
+  method: "instapay" | "vodafone_cash" | "paymob"
+  reference: string, proofPath: string | null     # صورة التحويل في Storage: tenants/{t}/payments/{file}
+  status: "pending" | "approved" | "rejected"
+  createdBy, createdAt, reviewedBy, reviewedAt, note
+```
+
+- المالك يرفع الصورة (Storage، صور ≤ 5MB) ثم يستدعي `submitPaymentRequest` (طلب معلّق واحد فقط في كل مرة).
+- الأدمن يراجع عبر `adminReviewPayment`؛ الاعتماد يفعّل الباقة ويمدّ `currentPeriodEnd` شهرًا/سنة من نهاية الفترة الحالية أو من الآن.
+- **إنشاء الأجهزة** يتم عبر Callable `createDevice` (وليس كتابة مباشرة) لفرض `maxDevices`؛ و `createStaff` يفرض `maxUsers`.
+- Function مجدولة يومية `updateSubscriptions` (00:10 بتوقيت القاهرة) تنقل الحالات trial/active → past_due → suspended.
 
 ---
 
@@ -434,10 +451,10 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - [x] PWA قابل للتثبيت.
 
 ### المرحلة 2 — الاشتراكات والأدمن
-- [ ] الباقات وفرض الحدود.
-- [ ] حالات الاشتراك (trial/past_due/suspended) + Function مجدولة يومية لتحديثها.
-- [ ] رفع إثبات الدفع + لوحة الأدمن.
-- [ ] صفحة هبوط تسويقية للنظام.
+- [x] الباقات وفرض الحدود.
+- [x] حالات الاشتراك (trial/past_due/suspended) + Function مجدولة يومية لتحديثها.
+- [x] رفع إثبات الدفع + لوحة الأدمن.
+- [x] صفحة هبوط تسويقية للنظام.
 
 ### المرحلة 3 — التشغيل المتقدم
 - [ ] المخزون والخصم التلقائي + تنبيه النقص.

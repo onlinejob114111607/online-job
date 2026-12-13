@@ -60,9 +60,8 @@ service cloud.firestore {
 
       match /devices/{id} {
         allow read: if inTenant(t);
-        allow create: if isManagerial(t) && notSuspended(t)
-          && request.resource.data.status in ['available', 'maintenance']
-          && request.resource.data.currentSessionId == null;
+        // الإنشاء عبر createDevice فقط (لفرض حد الباقة maxDevices)
+        allow create: if false;
         // لا يمكن تعديل جهاز مشغول، ولا ربطه بجلسة يدويًا
         allow update: if isManagerial(t) && notSuspended(t)
           && resource.data.status != 'busy'
@@ -92,6 +91,7 @@ service cloud.firestore {
       match /counters/{id} { allow read: if inTenant(t); allow write: if false; }
       match /ops/{id}      { allow read: if inTenant(t); allow write: if false; }
       match /auditLogs/{id} { allow read: if isManagerial(t); allow write: if false; }
+      match /paymentRequests/{id} { allow read: if isOwner(t) || isSuperAdmin(); allow write: if false; }
 
       // ---- مراحل لاحقة: ممنوعة حتى تُبنى ----
       // (لا نستخدم {other=**} هنا لأن القواعد تُجمع بـ OR فتفتح قراءة auditLogs للكاشير)
@@ -101,6 +101,11 @@ service cloud.firestore {
       match /customers/{id}      { allow read: if inTenant(t); allow write: if false; }
       match /agents/{id}         { allow read: if inTenant(t); allow write: if false; }
       match /deviceCommands/{id} { allow read: if inTenant(t); allow write: if false; }
+    }
+
+    // لوحة الأدمن: مراجعة طلبات الدفع لكل المحلات
+    match /{path=**}/paymentRequests/{id} {
+      allow read: if isSuperAdmin();
     }
 
     match /{document=**} {

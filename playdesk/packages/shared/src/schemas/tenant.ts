@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { clockTimeSchema, idSchema, timestampSchema } from './common';
+import { billingPeriodSchema } from './payments';
 
 export const billingRoundingSchema = z.enum(['minute', '5min', '15min']);
 
@@ -28,6 +29,8 @@ export const subscriptionSchema = z.object({
   trialEndsAt: timestampSchema.nullable(),
   currentPeriodEnd: timestampSchema,
   graceDays: z.number().int().nonnegative(),
+  /** فترة الفوترة الحالية (لحساب MRR) */
+  period: billingPeriodSchema.default('monthly'),
 });
 
 export const tenantSchema = z.object({

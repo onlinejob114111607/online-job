@@ -151,8 +151,10 @@ function General() {
 }
 
 function DevicesSettings() {
-  const { tenantId, deviceTypes, devices, typeById } = useTenant();
+  const { tenantId, deviceTypes, devices, typeById, plan } = useTenant();
   const db = firebase().db;
+  const maxDevices = plan.limits.maxDevices;
+  const atLimit = maxDevices !== null && devices.length >= maxDevices;
   const [newLabel, setNewLabel] = useState('');
   const [newType, setNewType] = useState(deviceTypes[0]?.id ?? '');
   const [typeName, setTypeName] = useState('');
@@ -199,7 +201,14 @@ function DevicesSettings() {
       </Card>
 
       <Card className="space-y-2">
-        <h2 className="font-bold">{ar.settings.devices}</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold">{ar.settings.devices}</h2>
+          <span className={`text-sm ${atLimit ? 'text-busy' : 'text-white/50'}`}>
+            {maxDevices === null
+              ? ar.subscription.unlimited
+              : ar.subscription.limitReached(devices.length, maxDevices)}
+          </span>
+        </div>
         {devices.map((d) => (
           <div key={d.id} className="flex items-center justify-between border-b border-border py-1">
             <span>
@@ -243,17 +252,13 @@ function DevicesSettings() {
           </select>
           <Button
             variant="ghost"
-            disabled={!newLabel.trim() || !newType}
+            disabled={!newLabel.trim() || !newType || atLimit}
             onClick={async () => {
               if (
                 await save(() =>
-                  addDoc(collection(db, paths.devices(tenantId)), {
+                  callNow('createDevice', {
                     label: newLabel.trim(),
                     typeId: newType,
-                    status: 'available',
-                    currentSessionId: null,
-                    controller: null,
-                    sortOrder: devices.length,
                   }),
                 )
               )

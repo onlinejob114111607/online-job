@@ -1,8 +1,13 @@
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import type { z } from 'zod';
 import {
   addOrderInput,
+  adminReviewPaymentInput,
+  adminSetSubscriptionInput,
+  createDeviceInput,
+  submitPaymentRequestInput,
   cancelOrderInput,
   cancelSessionInput,
   closeShiftInput,
@@ -16,13 +21,20 @@ import {
   transferSessionInput,
 } from '@playdesk/shared';
 import './lib/admin';
-import { requireSignedIn, requireTenantCaller, type Caller } from './lib/caller';
+import {
+  requireSignedIn,
+  requireSuperAdmin,
+  requireTenantCaller,
+  type AuthInfo,
+  type Caller,
+} from './lib/caller';
 import { toHttpsError } from './lib/errors';
 import { createStaff as createStaffH, registerTenant as registerTenantH } from './handlers/tenants';
 import { closeShift as closeShiftH, openShift as openShiftH } from './handlers/shifts';
 import * as S from './handlers/sessions';
 import { addOrder as addOrderH, cancelOrder as cancelOrderH } from './handlers/orders';
 import { pay as payH } from './handlers/billing';
+import * as Sub from './handlers/subscriptions';
 
 setGlobalOptions({ region: 'europe-west1', maxInstances: 20 });
 
@@ -39,6 +51,20 @@ function tenantCallable<S extends z.ZodTypeAny, R>(
     try {
       const caller = requireTenantCaller(req.auth, roles);
       return await handler(caller, schema.parse(req.data));
+    } catch (e) {
+      throw toHttpsError(e);
+    }
+  });
+}
+
+/** Callable لصاحب النظام فقط. */
+function adminCallable<S extends z.ZodTypeAny, R>(
+  schema: S,
+  handler: (admin: AuthInfo, input: z.output<S>) => Promise<R>,
+) {
+  return onCall(async (req: CallableRequest<unknown>) => {
+    try {
+      return await handler(requireSuperAdmin(req.auth), schema.parse(req.data));
     } catch (e) {
       throw toHttpsError(e);
     }
@@ -68,3 +94,29 @@ export const cancelSession = tenantCallable(cancelSessionInput, ALL, S.cancelSes
 export const addOrder = tenantCallable(addOrderInput, ALL, addOrderH);
 export const cancelOrder = tenantCallable(cancelOrderInput, ALL, cancelOrderH);
 export const pay = tenantCallable(payInput, ALL, payH);
+
+// ---------- المرحلة 2 ----------
+export const createDevice = tenantCallable(
+  createDeviceInput,
+  ['owner', 'manager'],
+  Sub.createDevice,
+);
+export const submitPaymentRequest = tenantCallable(
+  submitPaymentRequestInput,
+  ['owner'],
+  Sub.submitPaymentRequest,
+);
+export const adminReviewPayment = adminCallable(adminReviewPaymentInput, Sub.adminReviewPayment);
+export const adminSetSubscription = adminCallable(
+  adminSetSubscriptionInput,
+  Sub.adminSetSubscription,
+);
+
+/** يوميًا 00:10 بتوقيت القاهرة: trial/active → past_due → suspended. */
+export const updateSubscriptions = onSchedule(
+  { schedule: '10 0 * * *', timeZone: 'Africa/Cairo' },
+  async () => {
+    const changed = await Sub.updateAllSubscriptions();
+    console.log(`subscriptions updated: ${changed}`);
+  },
+);

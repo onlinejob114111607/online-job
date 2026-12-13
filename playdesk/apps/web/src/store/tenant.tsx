@@ -1,7 +1,12 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { orderBy, where } from 'firebase/firestore';
 import {
+  DEFAULT_PLANS,
   deviceSchema,
+  hasFeature,
+  planSchema,
+  type Plan,
+  type PlanFeatures,
   deviceTypeSchema,
   paths,
   shiftSchema,
@@ -29,6 +34,8 @@ interface TenantContext {
   isManagerial: boolean;
   isOwner: boolean;
   readOnly: boolean;
+  plan: Plan;
+  can: (feature: keyof PlanFeatures) => boolean;
 }
 
 const Ctx = createContext<TenantContext | null>(null);
@@ -49,6 +56,8 @@ export function TenantProvider({ children, loading }: { children: ReactNode; loa
   const devices = useCollection(tenantId ? paths.devices(tenantId) : null, deviceSchema, [
     orderBy('sortOrder'),
   ]);
+  const planId = tenant.data?.subscription.planId ?? null;
+  const planDoc = useDoc(planId ? paths.plan(planId) : null, planSchema);
   const shifts = useCollection(
     tenantId ? paths.shifts(tenantId) : null,
     shiftSchema,
@@ -59,7 +68,13 @@ export function TenantProvider({ children, loading }: { children: ReactNode; loa
   const value = useMemo<TenantContext | null>(() => {
     if (!tenantId || !role || role === 'super_admin' || !tenant.data) return null;
     const status = tenant.data.subscription.status;
+    const plan =
+      planDoc.data ??
+      DEFAULT_PLANS[tenant.data.subscription.planId as keyof typeof DEFAULT_PLANS] ??
+      DEFAULT_PLANS.starter;
     return {
+      plan,
+      can: (f) => hasFeature(plan, f),
       tenantId,
       uid,
       role,
@@ -74,7 +89,17 @@ export function TenantProvider({ children, loading }: { children: ReactNode; loa
       isOwner: role === 'owner',
       readOnly: status === 'suspended' || status === 'cancelled',
     };
-  }, [tenantId, role, uid, tenant.data, types.data, devices.data, shifts.data, shifts.loading]);
+  }, [
+    tenantId,
+    role,
+    uid,
+    tenant.data,
+    types.data,
+    devices.data,
+    shifts.data,
+    shifts.loading,
+    planDoc.data,
+  ]);
 
   if (!value) return <>{loading}</>;
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

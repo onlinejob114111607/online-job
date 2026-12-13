@@ -187,6 +187,34 @@ describe('المالك والمدير', () => {
     await assertSucceeds(updateDoc(doc(db, `tenants/${A}/devices/d1`), { status: 'maintenance' }));
   });
 
+  it('إنشاء الأجهزة عبر Function فقط (لفرض حد الباقة)', async () => {
+    const db = as('ownerA', 'owner', A);
+    await assertFails(
+      setDoc(doc(db, `tenants/${A}/devices/new`), {
+        label: 'x',
+        typeId: 'ps5',
+        status: 'available',
+        currentSessionId: null,
+      }),
+    );
+  });
+
+  it('طلبات الدفع: المالك والأدمن يقرآن، والكاشير لا', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `tenants/${A}/paymentRequests/p1`), { status: 'pending' });
+    });
+    await assertSucceeds(getDoc(doc(as('ownerA', 'owner', A), `tenants/${A}/paymentRequests/p1`)));
+    await assertSucceeds(
+      getDoc(doc(as('root', 'super_admin', null), `tenants/${A}/paymentRequests/p1`)),
+    );
+    await assertFails(getDoc(doc(as('cashierA', 'cashier', A), `tenants/${A}/paymentRequests/p1`)));
+    await assertFails(
+      setDoc(doc(as('ownerA', 'owner', A), `tenants/${A}/paymentRequests/p2`), {
+        status: 'approved',
+      }),
+    );
+  });
+
   it('الاشتراك الموقوف = قراءة فقط', async () => {
     const db = as('ownerS', 'owner', 'S');
     await assertSucceeds(getDoc(doc(db, 'tenants/S')));
@@ -201,9 +229,9 @@ describe('المالك والمدير', () => {
   });
 
   it('لا أحد يكتب الباقات إلا super_admin', async () => {
-    await assertFails(setDoc(doc(as('ownerA', 'owner', A), 'plans/pro'), { name: 'pro' }));
+    await assertFails(setDoc(doc(as('ownerA', 'owner', A), 'plans/rules-test'), { name: 'pro' }));
     await assertSucceeds(
-      setDoc(doc(as('root', 'super_admin', null), 'plans/pro'), { name: 'pro' }),
+      setDoc(doc(as('root', 'super_admin', null), 'plans/rules-test'), { name: 'pro' }),
     );
   });
 });

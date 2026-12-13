@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { toMillis } from '@playdesk/shared';
 import { ar } from './i18n/ar';
 import { useAuth } from './store/auth';
@@ -13,8 +12,8 @@ import { Devices } from './screens/Devices';
 import { Cafe } from './screens/Cafe';
 import { Report } from './screens/Report';
 import { Settings } from './screens/Settings';
-
-type Screen = 'devices' | 'cafe' | 'report' | 'shift' | 'settings';
+import { Subscription } from './screens/Subscription';
+import { useNav, type Screen } from './store/nav';
 
 export function App() {
   const { ready, user, tenantId, role, logout } = useAuth();
@@ -54,14 +53,15 @@ function ShiftGate() {
 }
 
 function Shell() {
-  const { tenant, isManagerial, role } = useTenant();
+  const { tenant, isManagerial, isOwner, role } = useTenant();
   const { logout, user } = useAuth();
-  const [screen, setScreen] = useState<Screen>('devices');
+  const { screen, go: setScreen } = useNav();
   const nav: Screen[] = [
     'devices',
     'cafe',
     'shift',
     ...(isManagerial ? (['report', 'settings'] as const) : []),
+    ...(isOwner ? (['subscription'] as const) : []),
   ];
 
   return (
@@ -100,6 +100,7 @@ function Shell() {
         {screen === 'shift' && <CloseShift />}
         {screen === 'report' && isManagerial && <Report />}
         {screen === 'settings' && isManagerial && <Settings />}
+        {screen === 'subscription' && isOwner && <Subscription />}
       </main>
       {/* شريط تنقل سفلي للموبايل */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-bg md:hidden">

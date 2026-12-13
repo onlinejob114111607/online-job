@@ -6,3 +6,4 @@ export * from './sessions';
 export * from './cafe';
 export * from './billing';
 export * from './smart';
+export * from './payments';

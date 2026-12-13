@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Cairo', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-bg: #07070d;
+  --color-surface: #11111c;
+  --color-border: #23233a;
+  --color-primary: #00e5ff;
+  --color-secondary: #ff4fa3;
+  --color-available: #22c55e;
+  --color-busy: #ef4444;
+  --color-reserved: #eab308;
+  --color-maintenance: #6b7280;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-bg font-sans text-white antialiased;
+}
+
+/* أزرار مناسبة للمس */
+button {
+  min-height: 44px;
+}
+
+/* المؤقتات بأرقام أحادية العرض */
+.timer {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
