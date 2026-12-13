@@ -1,13 +1,12 @@
 import { z } from 'zod';
 
-/** طابع زمني مخزّن في Firestore (Timestamp من أي SDK، أو Date). */
-export const timestampSchema = z.custom<{ toMillis(): number } | Date>(
-  (v) =>
-    v instanceof Date ||
-    (typeof v === 'object' &&
-      v !== null &&
-      typeof (v as { toMillis?: unknown }).toMillis === 'function'),
-  { message: 'طابع زمني غير صالح' },
+/**
+ * طابع زمني: Postgres يعيده كـ Date (postgres.js) أو نص ISO (supabase-js / jsonb)، ويُحوَّل دائمًا إلى Date.
+ * يقبل أيضًا رقم ms.
+ */
+export const timestampSchema = z.preprocess(
+  (v) => (typeof v === 'string' || typeof v === 'number' ? new Date(v) : v),
+  z.date({ message: 'طابع زمني غير صالح' }),
 );
 
 /** مبلغ بالقرش: عدد صحيح غير سالب. */

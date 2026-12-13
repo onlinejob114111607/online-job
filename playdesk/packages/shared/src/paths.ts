@@ -1,31 +1,32 @@
-/** مسارات Firestore في مكان واحد. كل بيانات المحل تحت tenants/{tenantId}. */
-export const paths = {
-  plans: () => 'plans',
-  plan: (planId: string) => `plans/${planId}`,
-  users: () => 'users',
-  user: (uid: string) => `users/${uid}`,
-  tenants: () => 'tenants',
-  tenant: (t: string) => `tenants/${t}`,
-  deviceTypes: (t: string) => `tenants/${t}/deviceTypes`,
-  devices: (t: string) => `tenants/${t}/devices`,
-  sessions: (t: string) => `tenants/${t}/sessions`,
-  menuCategories: (t: string) => `tenants/${t}/menuCategories`,
-  menuItems: (t: string) => `tenants/${t}/menuItems`,
-  stockItems: (t: string) => `tenants/${t}/stockItems`,
-  orders: (t: string) => `tenants/${t}/orders`,
-  invoices: (t: string) => `tenants/${t}/invoices`,
-  shifts: (t: string) => `tenants/${t}/shifts`,
-  expenses: (t: string) => `tenants/${t}/expenses`,
-  reservations: (t: string) => `tenants/${t}/reservations`,
-  customers: (t: string) => `tenants/${t}/customers`,
-  counters: (t: string) => `tenants/${t}/counters`,
-  auditLogs: (t: string) => `tenants/${t}/auditLogs`,
-  agents: (t: string) => `tenants/${t}/agents`,
-  /** أكواد الاقتران المؤقتة وأسرار الوكلاء: للسيرفر فقط (القواعد تمنع أي وصول) */
-  pairingCodes: () => 'pairingCodes',
-  agentSecrets: () => 'agentSecrets',
-  printJobs: (t: string) => `tenants/${t}/printJobs`,
-  deviceCommands: (t: string) => `tenants/${t}/deviceCommands`,
-  ops: (t: string) => `tenants/${t}/ops`,
-  paymentRequests: (t: string) => `tenants/${t}/paymentRequests`,
+/** أسماء جداول Postgres (Supabase) في مكان واحد. كل جدول بيانات محل به عمود tenant_id. */
+export const tables = {
+  plans: 'plans',
+  profiles: 'profiles',
+  tenants: 'tenants',
+  deviceTypes: 'device_types',
+  devices: 'devices',
+  sessions: 'sessions',
+  menuCategories: 'menu_categories',
+  menuItems: 'menu_items',
+  stockItems: 'stock_items',
+  orders: 'orders',
+  invoices: 'invoices',
+  shifts: 'shifts',
+  expenses: 'expenses',
+  reservations: 'reservations',
+  customers: 'customers',
+  counters: 'counters',
+  auditLogs: 'audit_logs',
+  agents: 'agents',
+  /** أكواد الاقتران المؤقتة: للسيرفر فقط (لا صلاحيات للعميل) */
+  pairingCodes: 'pairing_codes',
+  printJobs: 'print_jobs',
+  deviceCommands: 'device_commands',
+  ops: 'ops',
+  paymentRequests: 'payment_requests',
 } as const;
+
+export type TableName = (typeof tables)[keyof typeof tables];
+
+/** bucket التخزين لصور إثبات التحويل، والمسار داخله {tenantId}/{file} */
+export const PAYMENTS_BUCKET = 'payments';

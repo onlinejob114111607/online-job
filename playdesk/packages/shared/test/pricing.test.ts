@@ -56,10 +56,12 @@ describe('calculateTimeCharge — الأساسيات', () => {
     expect(r).toEqual({ billableMinutes: 0, activeMs: 0, chargePiasters: 0, breakdown: [] });
   });
 
-  it('يقبل Firestore Timestamp (أي كائن فيه toMillis)', () => {
-    const ts = (min: number) => ({ toMillis: () => at(min) });
+  it('يقبل Date ونص ISO (كما يعيدهما Postgres و supabase-js)', () => {
+    const ts = (min: number) => new Date(at(min));
     const r = calculateTimeCharge(
-      session({ segments: [{ ratePerHour: PS5, startedAt: ts(0), endedAt: ts(30) }] }),
+      session({
+        segments: [{ ratePerHour: PS5, startedAt: ts(0), endedAt: ts(30).toISOString() }],
+      }),
       exact,
       ts(40),
     );

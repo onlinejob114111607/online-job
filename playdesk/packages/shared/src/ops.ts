@@ -300,12 +300,6 @@ export const pairAgentInput = z.object({
   version: z.string().max(20).default('0.0.0'),
 });
 
-export const agentTokenInput = z.object({
-  tenantId: idSchema,
-  agentId: idSchema,
-  secret: z.string().min(32).max(128),
-});
-
 export const removeAgentInput = z.object({ agentId: idSchema });
 
 // ===== المرحلة 5 — النمو =====
@@ -346,7 +340,6 @@ export type SetDeviceControllerInput = z.infer<typeof setDeviceControllerInput>;
 export type TestDeviceInput = z.infer<typeof testDeviceInput>;
 export type CreatePairingCodeInput = z.infer<typeof createPairingCodeInput>;
 export type PairAgentInput = z.input<typeof pairAgentInput>;
-export type AgentTokenInput = z.infer<typeof agentTokenInput>;
 
 export type SaveStockItemInput = z.input<typeof saveStockItemInput>;
 export type AdjustStockInput = z.infer<typeof adjustStockInput>;
@@ -404,7 +397,6 @@ export interface CallableInputs {
   testDevice: TestDeviceInput;
   createPairingCode: CreatePairingCodeInput;
   pairAgent: PairAgentInput;
-  agentToken: AgentTokenInput;
   removeAgent: RemoveAgentInput;
   createPrintJob: CreatePrintJobInput;
   createBranch: CreateBranchInput;
@@ -441,8 +433,8 @@ export interface CallableOutputs {
   setDeviceController: { ok: true };
   testDevice: { commandId: string };
   createPairingCode: { code: string; expiresAt: number };
-  pairAgent: { tenantId: string; agentId: string; secret: string; token: string };
-  agentToken: { token: string };
+  /** الوكيل يحصل على حساب دخول خاص به (دور agent) يسجّل به في Supabase Auth */
+  pairAgent: { tenantId: string; agentId: string; email: string; password: string };
   removeAgent: { ok: true };
   createPrintJob: { printJobId: string };
   createBranch: { tenantId: string };

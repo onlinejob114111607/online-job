@@ -1,0 +1,22 @@
+# إعدادات Supabase CLI للمشروع (supabase link ثم supabase db push / functions deploy)
+project_id = "playdesk"
+
+[api]
+# الواجهة تقرأ الجداول عبر PostgREST (RLS يقصرها على المحل)، والمخطط app للدوال الداخلية فقط
+schemas = ["public"]
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5174"]
+# حسابات الموظفين يُنشئها المالك من التطبيق؛ التسجيل المفتوح لأصحاب المحلات الجدد فقط
+enable_signup = true
+
+[auth.email]
+enable_confirmations = false
+
+[storage]
+file_size_limit = "5MiB"
+
+# الدالة تتحقق من المستخدم بنفسها (والـ webhook/cron بلا توكن مستخدم)
+[functions.api]
+verify_jwt = false

@@ -1,10 +1,10 @@
-/** أي طابع زمني يمكن تحويله إلى ميلي ثانية: Firestore Timestamp (web أو admin)، Date، أو رقم. */
-export type TimestampLike = { toMillis(): number } | Date | number;
+/** أي طابع زمني يمكن تحويله إلى ميلي ثانية: Date، رقم ms، أو نص ISO. */
+export type TimestampLike = Date | number | string;
 
 export function toMillis(ts: TimestampLike): number {
   if (typeof ts === 'number') return ts;
-  if (ts instanceof Date) return ts.getTime();
-  return ts.toMillis();
+  if (typeof ts === 'string') return Date.parse(ts);
+  return ts.getTime();
 }
 
 export const DEFAULT_TIMEZONE = 'Africa/Cairo';

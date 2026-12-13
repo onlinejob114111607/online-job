@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { invoiceSchema, orderSchema, sessionSchema, userSchema } from '../src';
 
-const ts = (ms = 0) => ({ toMillis: () => ms });
+const ts = (ms = 0) => new Date(ms);
 
 describe('schemas', () => {
   it('الجلسة الثابتة تتطلب plannedMinutes', () => {

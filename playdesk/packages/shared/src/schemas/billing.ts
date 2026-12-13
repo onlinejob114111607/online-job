@@ -114,8 +114,8 @@ export const auditLogSchema = z.object({
   at: timestampSchema,
 });
 
-function toMs(t: { toMillis(): number } | Date): number {
-  return t instanceof Date ? t.getTime() : t.toMillis();
+function toMs(t: Date): number {
+  return t.getTime();
 }
 
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;

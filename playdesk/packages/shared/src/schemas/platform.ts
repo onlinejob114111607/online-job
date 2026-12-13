@@ -54,6 +54,28 @@ export const authClaimsSchema = z.object({
   tenantId: idSchema.nullable(),
 });
 
+/**
+ * الصلاحيات المخزنة في app_metadata لحساب Supabase (لا يعدّلها إلا السيرفر).
+ * المفاتيح بـ snake_case لأن قواعد RLS تقرؤها من الـ JWT مباشرة.
+ */
+export interface AppClaims {
+  role: Role | 'agent';
+  tenantId: string | null;
+  agentId: string | null;
+}
+
+export function claimsFromAppMetadata(meta: unknown): AppClaims | null {
+  const m = (meta ?? {}) as Record<string, unknown>;
+  const role = m.role;
+  if (role !== 'agent' && !roleSchema.safeParse(role).success) return null;
+  const str = (v: unknown) => (typeof v === 'string' && v.length > 0 ? v : null);
+  return { role: role as AppClaims['role'], tenantId: str(m.tenant_id), agentId: str(m.agent_id) };
+}
+
+export function appMetadataOf(c: AppClaims): Record<string, string | null> {
+  return { role: c.role, tenant_id: c.tenantId, agent_id: c.agentId };
+}
+
 export type PlanName = z.infer<typeof planNameSchema>;
 export type PlanFeatures = z.infer<typeof planFeaturesSchema>;
 export type Plan = z.infer<typeof planSchema>;

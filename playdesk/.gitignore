@@ -11,3 +11,7 @@ firestore-debug.log*
 ui-debug.log*
 coverage
 .playdesk-agent.json
+# حزمة Edge Function المُجمَّعة (تُبنى قبل النشر)
+supabase/functions/api/server.js
+supabase/.temp
+supabase/.branches
