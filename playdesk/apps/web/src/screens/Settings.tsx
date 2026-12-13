@@ -12,6 +12,7 @@ import {
   type StockUnit,
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
+import { SmartControl } from './SmartControl';
 import { useTenant } from '../store/tenant';
 import { firebase } from '../lib/firebase';
 import { useCollection } from '../lib/firestore';
@@ -28,7 +29,7 @@ import {
   inputClass,
 } from '../components/ui';
 
-type Tab = 'general' | 'devices' | 'menu' | 'staff';
+type Tab = 'general' | 'devices' | 'menu' | 'staff' | 'smart';
 
 async function save(fn: () => Promise<unknown>) {
   try {
@@ -45,7 +46,7 @@ async function save(fn: () => Promise<unknown>) {
 export function Settings() {
   const { isOwner } = useTenant();
   const [tab, setTab] = useState<Tab>('general');
-  const tabs = (['general', 'devices', 'menu', 'staff'] as const).filter(
+  const tabs = (['general', 'devices', 'menu', 'staff', 'smart'] as const).filter(
     (t) => isOwner || (t !== 'general' && t !== 'staff'),
   );
   const current = tabs.includes(tab) ? tab : (tabs[0] as Tab);
@@ -61,6 +62,7 @@ export function Settings() {
       {current === 'devices' && <DevicesSettings />}
       {current === 'menu' && <MenuSettings />}
       {current === 'staff' && <Staff />}
+      {current === 'smart' && <SmartControl />}
     </div>
   );
 }

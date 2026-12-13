@@ -42,7 +42,7 @@
 | إدارة الحالة | Zustand + TanStack Query (أو مستمعات Firestore مباشرة) |
 | الباك إند | Firebase: Auth, Firestore, Cloud Functions (Node 22, TS), Hosting, Storage |
 | التحقق من البيانات | Zod (مشترك بين الواجهة والـ Functions) |
-| الوكيل المحلي | Node.js 22 + TypeScript + `firebase-admin` (يعمل على لابتوب الكاشير أو Raspberry Pi) |
+| الوكيل المحلي | Node.js 22 + TypeScript + Firebase JS SDK بحساب خدمة محدود الصلاحيات (دور `agent`) — وليس `firebase-admin` حتى لا يحمل جهاز المحل مفاتيح المشروع كاملة |
 | الهاردوير | Sonoff (Tasmota أو DIY Mode) / ESP32 + Relay (Arduino C++) |
 | الاختبارات | Vitest للمنطق، Firebase Emulator Suite لقواعد الأمان والـ Functions |
 
@@ -292,6 +292,24 @@ reservations     + note, sessionId | null
 - تغيير أسعار الأجهزة والمنيو (كتابة مباشرة) يُسجَّل في `auditLogs` عبر Triggers `auditRateChange` و `auditMenuPriceChange`.
 - صافي الربح = الدخل − المصاريف − تكلفة البضاعة، يظهر للمالك فقط.
 
+### 5.11 إضافات المرحلة 4 (التحكم الذكي)
+
+```
+pairingCodes/{code}          tenantId, name, createdBy, expiresAt     # للسيرفر فقط، صالح 10 دقائق
+agentSecrets/{agentId}       tenantId, secretHash (sha256), createdBy  # للسيرفر فقط
+deviceCommands               + sessionId | null, attempts, agentId | null
+sessions                     + warnSentAt | null, powerOffSentAt | null
+agents                       + createdAt
+```
+
+- Custom Claims للوكيل: `{ role: "agent", tenantId, agentId }`. القواعد تسمح له فقط بقراءة المحل والأجهزة والجلسات والأوامر،
+  وتحديث نتيجة الأمر (`status, executedAt, error, attempts, agentId`) ونبضه هو فقط. `inTenant()` صار للموظفين فقط.
+- Callables: `setDeviceController` و `testDevice` (المالك/المدير، تتطلب smartControl)، `createPairingCode` و `removeAgent` (المالك)،
+  `pairAgent` و `agentToken` (بدون تسجيل دخول: كود الاقتران أو سر الوكيل).
+- الأوامر تُنشأ تلقائيًا: بدء ← `power_on`، نقل ← `power_off` للقديم + `power_on` للجديد، إنهاء/إلغاء ← `power_off`.
+- `fixedSessionsTick` كل دقيقة: `warn` قبل النهاية بـ `warningBeforeEndMinutes` ثم `power_off` عند الانتهاء (مرة واحدة لكل منهما).
+- `controller` في الجهاز لا يُعدَّل مباشرة من العميل (عبر `setDeviceController` فقط لفرض الباقة).
+
 ---
 
 ## 6. منطق الحساب (Pricing Engine) — `packages/shared/pricing.ts`
@@ -479,10 +497,10 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - [x] سجل التدقيق (auditLogs).
 
 ### المرحلة 4 — التحكم الذكي
-- [ ] `deviceCommands` + منطق الإرسال عند البدء/الإنهاء/التحذير.
-- [ ] الوكيل المحلي + drivers (Tasmota، Sonoff DIY، ESP32) + heartbeat + وضع عدم الاتصال.
-- [ ] فيرموير ESP32.
-- [ ] شاشة ربط الوكيل واختبار كل جهاز.
+- [x] `deviceCommands` + منطق الإرسال عند البدء/الإنهاء/التحذير.
+- [x] الوكيل المحلي + drivers (Tasmota، Sonoff DIY، ESP32) + heartbeat + وضع عدم الاتصال.
+- [x] فيرموير ESP32.
+- [x] شاشة ربط الوكيل واختبار كل جهاز.
 
 ### المرحلة 5 — النمو
 - [ ] الولاء (نقاط ← ساعات مجانية).

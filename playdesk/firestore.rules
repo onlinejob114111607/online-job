@@ -11,7 +11,11 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function claims() { return request.auth.token; }
     function isSuperAdmin() { return signedIn() && claims().role == 'super_admin'; }
-    function inTenant(t) { return signedIn() && claims().tenantId == t; }
+    // موظفو المحل فقط (الوكيل المحلي له دور 'agent' بصلاحيات محدودة أدناه)
+    function inTenant(t) {
+      return signedIn() && claims().tenantId == t && claims().role in ['owner', 'manager', 'cashier'];
+    }
+    function isAgent(t) { return signedIn() && claims().role == 'agent' && claims().tenantId == t; }
     function hasRole(t, roles) { return inTenant(t) && claims().role in roles; }
     function isOwner(t) { return hasRole(t, ['owner']); }
     function isManagerial(t) { return hasRole(t, ['owner', 'manager']); }
@@ -37,7 +41,7 @@ service cloud.firestore {
     }
 
     match /tenants/{t} {
-      allow read: if inTenant(t) || isSuperAdmin();
+      allow read: if inTenant(t) || isSuperAdmin() || isAgent(t);
       allow create, delete: if false;
       // المالك يعدّل بيانات المحل والإعدادات فقط؛ الاشتراك للـ super_admin
       allow update: if (isOwner(t) && notSuspended(t)
@@ -59,14 +63,16 @@ service cloud.firestore {
       }
 
       match /devices/{id} {
-        allow read: if inTenant(t);
+        allow read: if inTenant(t) || isAgent(t);
         // الإنشاء عبر createDevice فقط (لفرض حد الباقة maxDevices)
         allow create: if false;
         // لا يمكن تعديل جهاز مشغول، ولا ربطه بجلسة يدويًا
         allow update: if isManagerial(t) && notSuspended(t)
           && resource.data.status != 'busy'
           && request.resource.data.status in ['available', 'maintenance', 'reserved']
-          && request.resource.data.currentSessionId == null;
+          && request.resource.data.currentSessionId == null
+          // ضبط التحكم الذكي عبر setDeviceController فقط (فرض الباقة)
+          && request.resource.data.controller == resource.data.controller;
         allow delete: if isOwner(t) && resource.data.status != 'busy';
       }
 
@@ -84,7 +90,7 @@ service cloud.firestore {
       }
 
       // ---- بيانات تشغيلية: قراءة فقط، والكتابة عبر Functions ----
-      match /sessions/{id} { allow read: if inTenant(t); allow write: if false; }
+      match /sessions/{id} { allow read: if inTenant(t) || isAgent(t); allow write: if false; }
       match /orders/{id}   { allow read: if inTenant(t); allow write: if false; }
       match /invoices/{id} { allow read: if inTenant(t); allow write: if false; }
       match /shifts/{id}   { allow read: if inTenant(t); allow write: if false; }
@@ -99,8 +105,21 @@ service cloud.firestore {
       match /expenses/{id}       { allow read: if isManagerial(t); allow write: if false; }
       match /reservations/{id}   { allow read: if inTenant(t); allow write: if false; }
       match /customers/{id}      { allow read: if inTenant(t); allow write: if false; }
-      match /agents/{id}         { allow read: if inTenant(t); allow write: if false; }
-      match /deviceCommands/{id} { allow read: if inTenant(t); allow write: if false; }
+      // ---- التحكم الذكي (المرحلة 4) ----
+      match /agents/{id} {
+        allow read: if inTenant(t) || isAgent(t);
+        // الوكيل يحدّث نبضه فقط
+        allow update: if isAgent(t) && claims().agentId == id
+          && onlyChanges(['lastHeartbeatAt', 'version', 'online']);
+      }
+      match /deviceCommands/{id} {
+        allow read: if inTenant(t) || isAgent(t);
+        // الوكيل يحدّث نتيجة التنفيذ فقط
+        allow update: if isAgent(t)
+          && onlyChanges(['status', 'executedAt', 'error', 'attempts', 'agentId'])
+          && request.resource.data.status in ['pending', 'done', 'failed']
+          && request.resource.data.agentId == claims().agentId;
+      }
     }
 
     // لوحة الأدمن: مراجعة طلبات الدفع لكل المحلات

@@ -8,9 +8,11 @@ import { useNow } from '../lib/useNow';
 import { beep } from '../lib/beep';
 import { DeviceCard } from '../components/DeviceCard';
 import { DevicePanel } from './DevicePanel';
+import { useAgents } from '../lib/useSmart';
 
 export function Devices() {
-  const { tenantId, devices, typeById, tenant } = useTenant();
+  const { tenantId, devices, typeById, tenant, can } = useTenant();
+  const { anyOnline } = useAgents();
   const now = useNow();
   const [selected, setSelected] = useState<string | null>(null);
   const pending = useQueue((s) => s.pending);
@@ -71,6 +73,7 @@ export function Devices() {
             settings={tenant.settings}
             now={now}
             pendingSync={pendingDevices.has(d.id)}
+            smartOnline={d.controller && can('smartControl') ? anyOnline : null}
             onClick={() => setSelected(d.id)}
           />
         ))}

@@ -235,3 +235,82 @@ describe('المالك والمدير', () => {
     );
   });
 });
+
+describe('قواعد الوكيل المحلي (المرحلة 4)', () => {
+  const agent = (agentId = 'a1', tenantId = A) =>
+    env
+      .authenticatedContext(`agent:${agentId}`, { role: 'agent', tenantId, agentId })
+      .firestore() as unknown as Firestore;
+
+  beforeAll(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, `tenants/${A}/agents/a1`), {
+        name: 'لابتوب',
+        lastHeartbeatAt: null,
+        version: '1.0.0',
+        online: false,
+      });
+      await setDoc(doc(db, `tenants/${A}/agents/a2`), {
+        name: 'Pi',
+        lastHeartbeatAt: null,
+        version: '1.0.0',
+        online: false,
+      });
+      await setDoc(doc(db, `tenants/${A}/deviceCommands/c1`), {
+        deviceId: 'd1',
+        action: 'power_on',
+        status: 'pending',
+        createdAt: new Date(),
+        executedAt: null,
+        error: null,
+        sessionId: null,
+        attempts: 0,
+        agentId: null,
+      });
+    });
+  });
+
+  it('يقرأ الأجهزة والأوامر والجلسات فقط — لا الفواتير ولا محل آخر', async () => {
+    await assertSucceeds(getDoc(doc(agent(), `tenants/${A}/devices/d1`)));
+    await assertSucceeds(getDoc(doc(agent(), `tenants/${A}/deviceCommands/c1`)));
+    await assertSucceeds(getDoc(doc(agent(), `tenants/${A}`)));
+    await assertFails(getDoc(doc(agent(), `tenants/${A}/invoices/i1`)));
+    await assertFails(getDoc(doc(agent(), `tenants/${B}/devices/d1`)));
+  });
+
+  it('يحدّث نتيجة الأمر فقط وباسمه', async () => {
+    const ref = doc(agent(), `tenants/${A}/deviceCommands/c1`);
+    await assertFails(updateDoc(ref, { action: 'power_off' }));
+    await assertFails(updateDoc(ref, { status: 'done', agentId: 'a2' }));
+    await assertSucceeds(
+      updateDoc(ref, { status: 'done', executedAt: new Date(), attempts: 1, agentId: 'a1' }),
+    );
+  });
+
+  it('يحدّث نبضه فقط، لا نبض وكيل آخر', async () => {
+    await assertSucceeds(
+      updateDoc(doc(agent(), `tenants/${A}/agents/a1`), {
+        lastHeartbeatAt: new Date(),
+        online: true,
+      }),
+    );
+    await assertFails(updateDoc(doc(agent(), `tenants/${A}/agents/a2`), { online: true }));
+    await assertFails(updateDoc(doc(agent(), `tenants/${A}/agents/a1`), { name: 'x' }));
+  });
+
+  it('المدير لا يضبط controller مباشرة، وأكواد الاقتران مغلقة', async () => {
+    await assertFails(
+      updateDoc(doc(as('ownerA', 'owner', A), `tenants/${A}/devices/d1`), {
+        controller: { kind: 'tasmota', host: '1.2.3.4', port: null, deviceKey: null },
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(as('ownerA', 'owner', A), `tenants/${A}/devices/d1`), {
+        status: 'maintenance',
+      }),
+    );
+    await assertFails(getDoc(doc(as('ownerA', 'owner', A), 'pairingCodes/123456')));
+    await assertFails(getDoc(doc(agent(), 'agentSecrets/a1')));
+  });
+});

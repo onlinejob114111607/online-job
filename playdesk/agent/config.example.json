@@ -1,0 +1,11 @@
+{
+  "firebase": {
+    "apiKey": "<من إعدادات مشروع Firebase — Web app>",
+    "authDomain": "<project-id>.firebaseapp.com",
+    "projectId": "<project-id>",
+    "appId": "<app-id>"
+  },
+  "region": "europe-west1",
+  "useEmulators": false,
+  "agent": null
+}

@@ -27,6 +27,7 @@ import {
 } from '@playdesk/shared';
 import { db } from '../lib/admin';
 import { loadReservationForCheckIn } from './reservations';
+import { queueCommand, smartEnabled } from '../lib/smart';
 import type { Caller } from '../lib/caller';
 import { fail } from '../lib/errors';
 import {
@@ -82,6 +83,7 @@ export function startSession(
     const reservation = input.reservationId
       ? await loadReservationForCheckIn(tx, caller.tenantId, input.reservationId, input.deviceId)
       : null;
+    const smart = await smartEnabled(tx, tenant);
 
     const timeline = startTimeline({
       at,
@@ -114,6 +116,7 @@ export function startSession(
     });
     tx.update(deviceRef, { status: 'busy', currentSessionId: sessionRef.id });
     if (reservation) tx.update(reservation, { status: 'checked_in', sessionId: sessionRef.id });
+    queueCommand(tx, smart, caller.tenantId, input.deviceId, device, 'power_on', sessionRef.id, at);
     return { sessionId: sessionRef.id };
   });
 }
@@ -140,6 +143,7 @@ export const extendSession = simpleTransition('extendSession', (t, _at, i) =>
 /** نقل لجهاز آخر و/أو تغيير نمط اللعب. */
 export function transferSession(caller: Caller, input: TransferSessionInput) {
   return runOp(caller, 'transferSession', input, async ({ tx, at }) => {
+    const tenant = await getTenant(tx, caller.tenantId);
     const { ref, timeline } = await loadSession(tx, caller.tenantId, input.sessionId);
     const fromId = currentDeviceId(timeline);
     const sameDevice = fromId === input.toDeviceId;
@@ -147,6 +151,7 @@ export function transferSession(caller: Caller, input: TransferSessionInput) {
     const to = sameDevice ? from : await loadDevice(tx, caller.tenantId, input.toDeviceId);
     if (!sameDevice) assertAvailable(to.device);
     const ratePerHour = await rateFor(tx, caller.tenantId, to.device, input.playMode);
+    const smart = await smartEnabled(tx, tenant);
 
     const next = transferTimeline(timeline, at, {
       deviceId: input.toDeviceId,
@@ -161,6 +166,26 @@ export function transferSession(caller: Caller, input: TransferSessionInput) {
     if (!sameDevice) {
       tx.update(from.ref, { status: 'available', currentSessionId: null });
       tx.update(to.ref, { status: 'busy', currentSessionId: input.sessionId });
+      queueCommand(
+        tx,
+        smart,
+        caller.tenantId,
+        fromId,
+        from.device,
+        'power_off',
+        input.sessionId,
+        at,
+      );
+      queueCommand(
+        tx,
+        smart,
+        caller.tenantId,
+        input.toDeviceId,
+        to.device,
+        'power_on',
+        input.sessionId,
+        at,
+      );
     }
     return { ok: true as const };
   });
@@ -171,6 +196,9 @@ export function endSession(caller: Caller, input: SessionRefInput) {
   return runOp(caller, 'endSession', input, async ({ tx, at }) => {
     const tenant = await getTenant(tx, caller.tenantId);
     const { ref, timeline } = await loadSession(tx, caller.tenantId, input.sessionId);
+    const deviceId = currentDeviceId(timeline);
+    const { device } = await loadDevice(tx, caller.tenantId, deviceId);
+    const smart = await smartEnabled(tx, tenant);
     const ended = endTimeline(timeline, at);
     const { chargePiasters } = calculateTimeCharge(ended, tenant.settings, at);
     tx.update(ref, {
@@ -179,6 +207,7 @@ export function endSession(caller: Caller, input: SessionRefInput) {
       endedBy: caller.uid,
       endedAt: Timestamp.fromMillis(at),
     });
+    queueCommand(tx, smart, caller.tenantId, deviceId, device, 'power_off', input.sessionId, at);
     return { timeChargePiasters: chargePiasters };
   });
 }
@@ -191,6 +220,7 @@ export function isUnpaid(session: Session, device: Device, sessionId: string): b
 /** إلغاء جلسة (بسبب إلزامي + سجل تدقيق). الطلبات تبقى مفتوحة كطلبات مستقلة لتُدفع. */
 export function cancelSession(caller: Caller, input: CancelSessionInput) {
   return runOp(caller, 'cancelSession', input, async ({ tx, at }) => {
+    const tenant = await getTenant(tx, caller.tenantId);
     const { ref, session, timeline } = await loadSession(tx, caller.tenantId, input.sessionId);
     const { ref: deviceRef, device } = await loadDevice(
       tx,
@@ -200,6 +230,7 @@ export function cancelSession(caller: Caller, input: CancelSessionInput) {
     if (!isUnpaid(session, device, input.sessionId)) {
       fail('failed-precondition', 'لا يمكن إلغاء جلسة مدفوعة أو ملغاة');
     }
+    const smart = await smartEnabled(tx, tenant);
     const cancelled =
       session.status === 'ended'
         ? { ...timeline, status: 'cancelled' as const }
@@ -217,6 +248,18 @@ export function cancelSession(caller: Caller, input: CancelSessionInput) {
       endedAt: session.endedAt ?? Timestamp.fromMillis(at),
     });
     tx.update(deviceRef, { status: 'available', currentSessionId: null });
+    if (session.status !== 'ended') {
+      queueCommand(
+        tx,
+        smart,
+        caller.tenantId,
+        currentDeviceId(timeline),
+        device,
+        'power_off',
+        input.sessionId,
+        at,
+      );
+    }
     auditLog(tx, caller, {
       action: 'session.cancel',
       targetPath: ref.path,

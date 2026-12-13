@@ -1,0 +1,29 @@
+{
+  "name": "@playdesk/agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "الوكيل المحلي للتحكم بشاشات PlayDesk",
+  "bin": {
+    "playdesk-agent": "dist/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/index.js --packages=external --alias:@playdesk/shared=../packages/shared/src/index.ts --banner:js=\"#!/usr/bin/env node\"",
+    "start": "node dist/index.js run",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "firebase": "^11.1.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.24.2",
+    "typescript": "~5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

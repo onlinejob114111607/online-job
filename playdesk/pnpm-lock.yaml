@@ -213,6 +213,28 @@ importers:
         specifier: ^8.18.2
         version: 8.75.0(eslint@9.39.5(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.7.3)
 
+  agent:
+    dependencies:
+      firebase:
+        specifier: ^11.1.0
+        version: 11.10.0
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.8
+      esbuild:
+        specifier: ^0.24.2
+        version: 0.24.2
+      typescript:
+        specifier: ~5.7.2
+        version: 5.7.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.8)(lightningcss@1.33.0)(supports-color@7.2.0)(terser@5.51.4)
+
   apps/admin:
     dependencies:
       '@playdesk/shared':

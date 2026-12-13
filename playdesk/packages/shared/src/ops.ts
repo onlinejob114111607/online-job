@@ -3,6 +3,8 @@ import { playModeSchema } from './schemas/devices';
 import { sessionModeSchema } from './schemas/sessions';
 import { paymentMethodSchema } from './schemas/billing';
 import { stockUnitSchema } from './schemas/cafe';
+import { deviceControllerSchema } from './schemas/devices';
+import { deviceCommandActionSchema } from './schemas/smart';
 import { roleSchema } from './schemas/platform';
 import { billingRoundingSchema, subscriptionStatusSchema } from './schemas/tenant';
 import { billingPeriodSchema, transferMethodSchema } from './schemas/payments';
@@ -244,6 +246,49 @@ export const deleteExpenseInput = z.object({
   reason: z.string().trim().min(3).max(300),
 });
 
+// ---------- المرحلة 4: التحكم الذكي ----------
+
+export const setDeviceControllerInput = z.object({
+  deviceId: idSchema,
+  controller: deviceControllerSchema
+    .extend({
+      host: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .regex(/^[a-zA-Z0-9.-]+$/, 'عنوان غير صالح'),
+    })
+    .nullable(),
+});
+
+export const testDeviceInput = z.object({
+  deviceId: idSchema,
+  action: deviceCommandActionSchema,
+});
+
+export const createPairingCodeInput = z.object({ name: z.string().trim().min(2).max(60) });
+
+export const pairAgentInput = z.object({
+  code: z.string().regex(/^\d{6}$/, 'الكود 6 أرقام'),
+  version: z.string().max(20).default('0.0.0'),
+});
+
+export const agentTokenInput = z.object({
+  tenantId: idSchema,
+  agentId: idSchema,
+  secret: z.string().min(32).max(128),
+});
+
+export const removeAgentInput = z.object({ agentId: idSchema });
+export type RemoveAgentInput = z.infer<typeof removeAgentInput>;
+
+export type SetDeviceControllerInput = z.infer<typeof setDeviceControllerInput>;
+export type TestDeviceInput = z.infer<typeof testDeviceInput>;
+export type CreatePairingCodeInput = z.infer<typeof createPairingCodeInput>;
+export type PairAgentInput = z.input<typeof pairAgentInput>;
+export type AgentTokenInput = z.infer<typeof agentTokenInput>;
+
 export type SaveStockItemInput = z.input<typeof saveStockItemInput>;
 export type AdjustStockInput = z.infer<typeof adjustStockInput>;
 export type SaveReservationInput = z.input<typeof saveReservationInput>;
@@ -296,6 +341,12 @@ export interface CallableInputs {
   setReservationStatus: SetReservationStatusInput;
   addExpense: AddExpenseInput;
   deleteExpense: DeleteExpenseInput;
+  setDeviceController: SetDeviceControllerInput;
+  testDevice: TestDeviceInput;
+  createPairingCode: CreatePairingCodeInput;
+  pairAgent: PairAgentInput;
+  agentToken: AgentTokenInput;
+  removeAgent: RemoveAgentInput;
 }
 
 export interface CallableOutputs {
@@ -323,6 +374,12 @@ export interface CallableOutputs {
   setReservationStatus: { ok: true };
   addExpense: { expenseId: string };
   deleteExpense: { ok: true };
+  setDeviceController: { ok: true };
+  testDevice: { commandId: string };
+  createPairingCode: { code: string; expiresAt: number };
+  pairAgent: { tenantId: string; agentId: string; secret: string; token: string };
+  agentToken: { token: string };
+  removeAgent: { ok: true };
 }
 
 export type CallableName = keyof CallableInputs;

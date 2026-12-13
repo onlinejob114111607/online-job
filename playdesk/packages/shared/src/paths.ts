@@ -21,6 +21,9 @@ export const paths = {
   counters: (t: string) => `tenants/${t}/counters`,
   auditLogs: (t: string) => `tenants/${t}/auditLogs`,
   agents: (t: string) => `tenants/${t}/agents`,
+  /** أكواد الاقتران المؤقتة وأسرار الوكلاء: للسيرفر فقط (القواعد تمنع أي وصول) */
+  pairingCodes: () => 'pairingCodes',
+  agentSecrets: () => 'agentSecrets',
   deviceCommands: (t: string) => `tenants/${t}/deviceCommands`,
   ops: (t: string) => `tenants/${t}/ops`,
   paymentRequests: (t: string) => `tenants/${t}/paymentRequests`,

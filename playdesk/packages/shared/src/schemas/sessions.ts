@@ -35,6 +35,9 @@ export const sessionSchema = z
     customerId: idSchema.nullable(),
     /** المرحلة 3: الحجز الذي بدأت منه الجلسة */
     reservationId: idSchema.nullable().default(null),
+    /** المرحلة 4: متى أُرسل أمر التحذير/الإطفاء للوقت المحدد */
+    warnSentAt: timestampSchema.nullable().default(null),
+    powerOffSentAt: timestampSchema.nullable().default(null),
     startedBy: idSchema,
     endedBy: idSchema.nullable(),
     startedAt: timestampSchema,

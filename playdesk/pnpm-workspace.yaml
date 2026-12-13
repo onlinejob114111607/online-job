@@ -2,6 +2,7 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'functions'
+  - 'agent'
 
 # حزم مسموح لها بتشغيل سكربتات التثبيت
 allowBuilds:

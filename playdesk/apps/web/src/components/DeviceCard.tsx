@@ -31,6 +31,8 @@ interface Props {
   settings: TenantSettings;
   now: number;
   pendingSync: boolean;
+  /** null = لا يوجد تحكم ذكي لهذا الجهاز */
+  smartOnline: boolean | null;
   onClick: () => void;
 }
 
@@ -41,6 +43,7 @@ export function DeviceCard({
   settings,
   now,
   pendingSync,
+  smartOnline,
   onClick,
 }: Props) {
   const charge = session ? calculateTimeCharge(session, settings, now) : null;
@@ -63,7 +66,15 @@ export function DeviceCard({
           {ar.devices.status[device.status]}
         </span>
       </div>
-      <p className="text-sm text-white/40">
+      <p className="flex items-center gap-1 text-sm text-white/40">
+        {smartOnline !== null && (
+          <span
+            title={smartOnline ? ar.smart.online : ar.smart.offline}
+            className={smartOnline ? 'text-available' : 'text-busy'}
+          >
+            ⚡
+          </span>
+        )}
         {typeName}
         {playMode && ` · ${ar.playMode[playMode]}`}
       </p>

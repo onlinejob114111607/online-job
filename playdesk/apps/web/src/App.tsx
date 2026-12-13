@@ -17,6 +17,7 @@ import { Reservations } from './screens/Reservations';
 import { Inventory } from './screens/Inventory';
 import { Expenses } from './screens/Expenses';
 import { Audit } from './screens/Audit';
+import { useCommandFailureAlerts } from './lib/useSmart';
 import { useNav, type Screen } from './store/nav';
 
 export function App() {
@@ -60,6 +61,7 @@ function Shell() {
   const { tenant, isManagerial, isOwner, role } = useTenant();
   const { logout, user } = useAuth();
   const { screen, go: setScreen } = useNav();
+  useCommandFailureAlerts();
   const nav: Screen[] = [
     'devices',
     'cafe',

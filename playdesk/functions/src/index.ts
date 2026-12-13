@@ -5,6 +5,12 @@ import { onDocumentUpdatedWithAuthContext } from 'firebase-functions/v2/firestor
 import type { z } from 'zod';
 import {
   addOrderInput,
+  agentTokenInput,
+  createPairingCodeInput,
+  pairAgentInput,
+  removeAgentInput,
+  setDeviceControllerInput,
+  testDeviceInput,
   addExpenseInput,
   adjustStockInput,
   deleteExpenseInput,
@@ -44,6 +50,7 @@ import { pay as payH } from './handlers/billing';
 import * as Sub from './handlers/subscriptions';
 import * as Inv from './handlers/inventory';
 import * as Res from './handlers/reservations';
+import * as Smart from './handlers/smart';
 import { auditPriceChange } from './handlers/audit';
 
 setGlobalOptions({ region: 'europe-west1', maxInstances: 20 });
@@ -152,4 +159,44 @@ export const auditRateChange = onDocumentUpdatedWithAuthContext(
 export const auditMenuPriceChange = onDocumentUpdatedWithAuthContext(
   'tenants/{tenantId}/menuItems/{itemId}',
   (event) => auditPriceChange(event, 'menuItem.price', (d) => d?.pricePiasters),
+);
+
+// ---------- المرحلة 4: التحكم الذكي ----------
+export const setDeviceController = tenantCallable(
+  setDeviceControllerInput,
+  MANAGERIAL,
+  Smart.setDeviceController,
+);
+export const testDevice = tenantCallable(testDeviceInput, MANAGERIAL, Smart.testDevice);
+export const createPairingCode = tenantCallable(
+  createPairingCodeInput,
+  ['owner'],
+  Smart.createPairingCode,
+);
+export const removeAgent = tenantCallable(removeAgentInput, ['owner'], Smart.removeAgent);
+
+/** بدون تسجيل دخول: الوكيل يقدّم كود الاقتران أو سره. */
+export const pairAgent = onCall(async (req) => {
+  try {
+    return await Smart.pairAgent(pairAgentInput.parse(req.data));
+  } catch (e) {
+    throw toHttpsError(e);
+  }
+});
+export const agentToken = onCall(async (req) => {
+  try {
+    return await Smart.agentToken(agentTokenInput.parse(req.data));
+  } catch (e) {
+    throw toHttpsError(e);
+  }
+});
+
+/** كل دقيقة: تحذير/إطفاء شاشات جلسات الوقت المحدد + تنظيف أكواد الاقتران. */
+export const fixedSessionsTick = onSchedule(
+  { schedule: 'every 1 minutes', timeZone: 'Africa/Cairo' },
+  async () => {
+    const r = await Smart.checkFixedSessions();
+    const cleaned = await Smart.cleanupPairingCodes();
+    if (r.warn || r.off || cleaned) console.log('fixedSessionsTick', { ...r, cleaned });
+  },
 );

@@ -8,3 +8,4 @@ export * from './ops';
 export * from './report';
 export * from './schemas';
 export * from './subscription';
+export * from './smartControl';
