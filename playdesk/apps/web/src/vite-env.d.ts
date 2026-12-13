@@ -11,6 +11,8 @@ interface ImportMetaEnv {
   /** أرقام استلام التحويلات تظهر في صفحة الاشتراك */
   readonly VITE_PAY_INSTAPAY?: string;
   readonly VITE_PAY_VODAFONE_CASH?: string;
+  /** يظهر زر الدفع الإلكتروني (يجب تفعيل Paymob في functions/.env أيضًا) */
+  readonly VITE_PAYMOB_ENABLED?: string;
 }
 
 interface ImportMeta {

@@ -4,7 +4,9 @@ import { usePaymentRequests, usePlans, useTenants } from '../data';
 import { Stat } from '../ui';
 
 export function Dashboard() {
-  const { rows: tenants, loading } = useTenants();
+  const { rows: all, loading } = useTenants();
+  // الفروع تتبع اشتراك المحل الرئيسي فلا تُحسب مرتين
+  const tenants = all.filter((t) => !t.parentTenantId);
   const { plans } = usePlans();
   const { rows: requests } = usePaymentRequests();
 

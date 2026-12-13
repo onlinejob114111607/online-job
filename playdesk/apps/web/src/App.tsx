@@ -17,6 +17,9 @@ import { Reservations } from './screens/Reservations';
 import { Inventory } from './screens/Inventory';
 import { Expenses } from './screens/Expenses';
 import { Audit } from './screens/Audit';
+import { Customers } from './screens/Customers';
+import { Owner } from './screens/Owner';
+import { BranchSwitcher } from './components/Branches';
 import { useCommandFailureAlerts } from './lib/useSmart';
 import { useNav, type Screen } from './store/nav';
 
@@ -58,15 +61,17 @@ function ShiftGate() {
 }
 
 function Shell() {
-  const { tenant, isManagerial, isOwner, role } = useTenant();
+  const { tenant, isManagerial, isOwner, role, can } = useTenant();
   const { logout, user } = useAuth();
   const { screen, go: setScreen } = useNav();
   useCommandFailureAlerts();
   const nav: Screen[] = [
+    ...(isOwner && can('ownerApp') ? (['owner'] as const) : []),
     'devices',
     'cafe',
     'reservations',
     'shift',
+    ...(can('loyalty') ? (['customers'] as const) : []),
     ...(isManagerial ? (['inventory', 'expenses', 'report', 'audit', 'settings'] as const) : []),
     ...(isOwner ? (['subscription'] as const) : []),
   ];
@@ -76,6 +81,7 @@ function Shell() {
       <header className="sticky top-0 z-30 border-b border-border bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2">
           <div className="font-extrabold text-primary">{tenant.name}</div>
+          <BranchSwitcher />
           <nav className="hidden flex-1 gap-1 overflow-x-auto md:flex">
             {nav.map((s) => (
               <NavButton
@@ -112,6 +118,8 @@ function Shell() {
         {screen === 'inventory' && isManagerial && <Inventory />}
         {screen === 'expenses' && isManagerial && <Expenses />}
         {screen === 'audit' && isManagerial && <Audit />}
+        {screen === 'customers' && <Customers />}
+        {screen === 'owner' && isOwner && <Owner />}
       </main>
       {/* شريط تنقل سفلي للموبايل */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-border bg-bg md:hidden">

@@ -29,6 +29,7 @@ import {
   TextInput,
 } from '../components/ui';
 import { OrderPicker } from '../components/OrderPicker';
+import { LoyaltyBox, type LoyaltyState } from '../components/LoyaltyBox';
 import { Receipt, type ReceiptData } from '../components/Receipt';
 
 interface Props {
@@ -433,9 +434,14 @@ function Checkout({
   session: WithId<Session>;
   onPaid: (r: ReceiptData) => void;
 }) {
-  const { shift, tenantId } = useTenant();
+  const { shift, tenantId, can } = useTenant();
   const orders = useSessionOrders(session.id);
   const [discount, setDiscount] = useState<number | null>(0);
+  const [loyalty, setLoyalty] = useState<LoyaltyState>({
+    customer: null,
+    redeemHours: 0,
+    redeemPiasters: 0,
+  });
   // عربون حجز VIP يُقترح كخصم مرة واحدة
   const reservation = useDoc(
     session.reservationId ? `${paths.reservations(tenantId)}/${session.reservationId}` : null,
@@ -449,8 +455,9 @@ function Checkout({
 
   const ordersTotal = orders.reduce((s, o) => s + o.totalPiasters, 0);
   const subtotal = session.timeChargePiasters + ordersTotal;
-  const total = subtotal - (discount ?? 0);
-  const valid = discount !== null && discount <= subtotal && !!shift;
+  const totalDiscount = (discount ?? 0) + loyalty.redeemPiasters;
+  const total = subtotal - totalDiscount;
+  const valid = discount !== null && totalDiscount <= subtotal && !!shift;
   useEffect(() => {
     if (deposit > 0 && !depositApplied.current) {
       depositApplied.current = true;
@@ -485,6 +492,13 @@ function Checkout({
           </div>
         )}
       </Field>
+      {can('loyalty') && (
+        <LoyaltyBox
+          timeChargePiasters={session.timeChargePiasters}
+          lastRatePiasters={session.segments[session.segments.length - 1]?.ratePerHour ?? 0}
+          onChange={setLoyalty}
+        />
+      )}
       <Field label={ar.checkout.method}>
         <Segmented
           value={method}
@@ -525,6 +539,8 @@ function Checkout({
             orderIds: [],
             discountPiasters: discount ?? 0,
             paymentMethod: method,
+            customer: loyalty.customer,
+            redeemHours: loyalty.redeemHours,
           });
           if (r?.status === 'done') {
             onPaid({
@@ -532,7 +548,7 @@ function Checkout({
               deviceLabel: device.label,
               timePiasters: session.timeChargePiasters,
               orders: orders.flatMap((o) => o.items),
-              discountPiasters: discount ?? 0,
+              discountPiasters: totalDiscount,
               totalPiasters: r.data.totalPiasters,
               method,
               paidAt: Date.now(),

@@ -24,6 +24,7 @@ export const paths = {
   /** أكواد الاقتران المؤقتة وأسرار الوكلاء: للسيرفر فقط (القواعد تمنع أي وصول) */
   pairingCodes: () => 'pairingCodes',
   agentSecrets: () => 'agentSecrets',
+  printJobs: (t: string) => `tenants/${t}/printJobs`,
   deviceCommands: (t: string) => `tenants/${t}/deviceCommands`,
   ops: (t: string) => `tenants/${t}/ops`,
   paymentRequests: (t: string) => `tenants/${t}/paymentRequests`,

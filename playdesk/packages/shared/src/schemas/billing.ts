@@ -23,6 +23,10 @@ export const invoiceSchema = z
     businessDay: businessDaySchema,
     paidAt: timestampSchema,
     cashierUid: idSchema,
+    /** المرحلة 5: الولاء */
+    customerId: idSchema.nullable().default(null),
+    pointsEarned: z.number().int().nonnegative().default(0),
+    pointsRedeemed: z.number().int().nonnegative().default(0),
   })
   .refine((i) => i.totalPiasters === i.timeChargePiasters + i.ordersPiasters - i.discountPiasters, {
     message: 'إجمالي الفاتورة = الوقت + الطلبات − الخصم',
@@ -82,6 +86,20 @@ export const customerSchema = z.object({
   points: z.number().int().nonnegative(),
   totalSpentPiasters: piastersSchema,
   visits: z.number().int().nonnegative(),
+  lastVisitAt: timestampSchema.nullable().default(null),
+});
+
+/** المرحلة 5: أمر طباعة حرارية — صورة 1-bit مضغوطة (صف بصف، MSB أولًا) بصيغة base64 */
+export const printJobSchema = z.object({
+  raster: z.string().min(1),
+  widthPx: z.union([z.literal(576), z.literal(384)]),
+  heightPx: z.number().int().positive().max(4000),
+  status: z.enum(['pending', 'done', 'failed']),
+  createdBy: idSchema,
+  createdAt: timestampSchema,
+  executedAt: timestampSchema.nullable(),
+  error: z.string().nullable(),
+  agentId: idSchema.nullable(),
 });
 
 export const counterSchema = z.object({ value: z.number().int().nonnegative() });
@@ -107,5 +125,6 @@ export type Expense = z.infer<typeof expenseSchema>;
 export type ReservationStatus = z.infer<typeof reservationStatusSchema>;
 export type Reservation = z.infer<typeof reservationSchema>;
 export type Customer = z.infer<typeof customerSchema>;
+export type PrintJob = z.infer<typeof printJobSchema>;
 export type Counter = z.infer<typeof counterSchema>;
 export type AuditLog = z.infer<typeof auditLogSchema>;

@@ -13,6 +13,22 @@ export const tenantSettingsSchema = z.object({
   minimumChargeMinutes: z.number().int().nonnegative(),
   warningBeforeEndMinutes: z.number().int().nonnegative(),
   receiptFooter: z.string(),
+  /** المرحلة 5: الولاء — نقطة لكل piastersPerPoint مدفوعة، و pointsPerFreeHour نقطة = ساعة مجانية */
+  loyalty: z
+    .object({
+      piastersPerPoint: z.number().int().positive(),
+      pointsPerFreeHour: z.number().int().positive(),
+    })
+    .default({ piastersPerPoint: 1000, pointsPerFreeHour: 100 }),
+  /** المرحلة 5: الطابعة الحرارية على الشبكة (ESC/POS عبر الوكيل المحلي) */
+  printer: z
+    .object({
+      host: z.string().min(1),
+      port: z.number().int().min(1).max(65535),
+      widthPx: z.union([z.literal(576), z.literal(384)]),
+    })
+    .nullable()
+    .default(null),
 });
 
 export const subscriptionStatusSchema = z.enum([
@@ -42,6 +58,8 @@ export const tenantSchema = z.object({
   settings: tenantSettingsSchema,
   subscription: subscriptionSchema,
   createdAt: timestampSchema,
+  /** المرحلة 5: الفرع التابع لمحل رئيسي (null = المحل الرئيسي) */
+  parentTenantId: idSchema.nullable().default(null),
 });
 
 export const DEFAULT_TENANT_SETTINGS: TenantSettings = {
@@ -53,6 +71,8 @@ export const DEFAULT_TENANT_SETTINGS: TenantSettings = {
   minimumChargeMinutes: 15,
   warningBeforeEndMinutes: 5,
   receiptFooter: '',
+  loyalty: { piastersPerPoint: 1000, pointsPerFreeHour: 100 },
+  printer: null,
 };
 
 export type BillingRounding = z.infer<typeof billingRoundingSchema>;

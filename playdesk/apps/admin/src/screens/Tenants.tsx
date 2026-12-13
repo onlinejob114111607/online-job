@@ -28,7 +28,13 @@ export function Tenants() {
   }
 
   const q = search.trim();
-  const list = rows.filter((t) => !q || t.name.includes(q) || (t.phone ?? '').includes(q));
+  const branchCount: Record<string, number> = {};
+  rows.forEach((t) => {
+    if (t.parentTenantId) branchCount[t.parentTenantId] = (branchCount[t.parentTenantId] ?? 0) + 1;
+  });
+  const list = rows.filter(
+    (t) => !t.parentTenantId && (!q || t.name.includes(q) || (t.phone ?? '').includes(q)),
+  );
 
   if (loading) return <div className="text-white/60">{ar.common.loading}</div>;
 
@@ -64,7 +70,14 @@ export function Tenants() {
               }) => act(t.id, () => call('adminSetSubscription', { tenantId: t.id, ...patch }));
               return (
                 <tr key={t.id} className="border-t border-border">
-                  <td className="p-2 font-bold">{t.name}</td>
+                  <td className="p-2 font-bold">
+                    {t.name}
+                    {branchCount[t.id] ? (
+                      <span className="ms-2 text-xs text-white/50">
+                        {ar.tenants.branches(branchCount[t.id] ?? 0)}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="p-2" dir="ltr">
                     {t.phone ?? '—'}
                   </td>

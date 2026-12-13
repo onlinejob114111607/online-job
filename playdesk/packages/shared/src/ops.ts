@@ -139,6 +139,15 @@ export const payInput = z
     orderIds: z.array(idSchema).max(50).default([]),
     discountPiasters: piastersSchema.default(0),
     paymentMethod: paymentMethodSchema,
+    /** المرحلة 5 (الولاء): العميل بالهاتف، وعدد الساعات المجانية المستبدلة */
+    customer: z
+      .object({
+        phone: z.string().trim().min(8).max(20),
+        name: z.string().trim().max(60).default(''),
+      })
+      .nullish()
+      .transform((v) => v ?? null),
+    redeemHours: z.number().int().min(0).max(24).default(0),
   })
   .refine((v) => v.sessionId !== null || v.orderIds.length > 0, {
     message: 'لا يوجد ما يُدفع',
@@ -150,6 +159,23 @@ export const updateSettingsInput = z.object({
   businessDayStartHour: z.number().int().min(0).max(23),
   warningBeforeEndMinutes: z.number().int().min(0).max(60),
   receiptFooter: z.string().max(300),
+  loyalty: z
+    .object({
+      piastersPerPoint: z.number().int().min(100).max(1_000_000),
+      pointsPerFreeHour: z.number().int().min(1).max(100_000),
+    })
+    .optional(),
+  printer: z
+    .object({
+      host: z
+        .string()
+        .trim()
+        .regex(/^[a-zA-Z0-9.-]+$/),
+      port: z.number().int().min(1).max(65535),
+      widthPx: z.union([z.literal(576), z.literal(384)]),
+    })
+    .nullable()
+    .optional(),
 });
 
 // ---------- المرحلة 2: الباقات والاشتراكات ----------
@@ -281,6 +307,39 @@ export const agentTokenInput = z.object({
 });
 
 export const removeAgentInput = z.object({ agentId: idSchema });
+
+// ===== المرحلة 5 — النمو =====
+
+export const createPrintJobInput = z.object({
+  ...opMeta,
+  rasterBase64: z.string().min(4).max(700_000),
+  widthPx: z.union([z.literal(576), z.literal(384)]),
+  heightPx: z.number().int().min(1).max(4000),
+});
+
+export const createBranchInput = z.object({
+  ...opMeta,
+  name: z.string().trim().min(2).max(60),
+  address: z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => v ?? null),
+});
+
+export const switchBranchInput = z.object({ tenantId: idSchema });
+export const listBranchesInput = z.object({}).passthrough();
+
+export const createPaymobCheckoutInput = z.object({
+  planId: idSchema,
+  period: billingPeriodSchema,
+});
+
+export type CreatePrintJobInput = z.input<typeof createPrintJobInput>;
+export type CreateBranchInput = z.input<typeof createBranchInput>;
+export type SwitchBranchInput = z.infer<typeof switchBranchInput>;
+export type CreatePaymobCheckoutInput = z.infer<typeof createPaymobCheckoutInput>;
 export type RemoveAgentInput = z.infer<typeof removeAgentInput>;
 
 export type SetDeviceControllerInput = z.infer<typeof setDeviceControllerInput>;
@@ -347,6 +406,11 @@ export interface CallableInputs {
   pairAgent: PairAgentInput;
   agentToken: AgentTokenInput;
   removeAgent: RemoveAgentInput;
+  createPrintJob: CreatePrintJobInput;
+  createBranch: CreateBranchInput;
+  switchBranch: SwitchBranchInput;
+  listBranches: Record<string, never>;
+  createPaymobCheckout: CreatePaymobCheckoutInput;
 }
 
 export interface CallableOutputs {
@@ -380,6 +444,11 @@ export interface CallableOutputs {
   pairAgent: { tenantId: string; agentId: string; secret: string; token: string };
   agentToken: { token: string };
   removeAgent: { ok: true };
+  createPrintJob: { printJobId: string };
+  createBranch: { tenantId: string };
+  switchBranch: { tenantId: string };
+  listBranches: { branches: Array<{ tenantId: string; name: string; isMain: boolean }> };
+  createPaymobCheckout: { requestId: string; checkoutUrl: string };
 }
 
 export type CallableName = keyof CallableInputs;

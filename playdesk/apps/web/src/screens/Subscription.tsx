@@ -138,6 +138,28 @@ export function Subscription() {
           {ar.subscription.renewTitle}: {chosenPlan?.displayName} —{' '}
           {chosenPlan ? money(planPrice(chosenPlan, period)) : ''}
         </h2>
+        {import.meta.env.VITE_PAYMOB_ENABLED === 'true' && (
+          <div className="space-y-2 rounded-xl border border-primary/30 p-3">
+            <Button
+              className="w-full"
+              busy={busy}
+              disabled={!chosenPlan}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const r = await callNow('createPaymobCheckout', { planId: chosen, period });
+                  window.location.assign(r.checkoutUrl);
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : ar.errors.generic);
+                  setBusy(false);
+                }
+              }}
+            >
+              {ar.subscription.payOnline}
+            </Button>
+            <p className="text-center text-xs text-white/50">{ar.subscription.payOnlineHint}</p>
+          </div>
+        )}
         <p className="text-sm text-white/60">{ar.subscription.howToPay}</p>
         <Segmented
           value={method}

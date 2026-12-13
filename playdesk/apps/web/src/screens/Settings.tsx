@@ -13,6 +13,7 @@ import {
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { SmartControl } from './SmartControl';
+import { BranchesSettings } from '../components/Branches';
 import { useTenant } from '../store/tenant';
 import { firebase } from '../lib/firebase';
 import { useCollection } from '../lib/firestore';
@@ -29,7 +30,7 @@ import {
   inputClass,
 } from '../components/ui';
 
-type Tab = 'general' | 'devices' | 'menu' | 'staff' | 'smart';
+type Tab = 'general' | 'devices' | 'menu' | 'staff' | 'smart' | 'branches';
 
 async function save(fn: () => Promise<unknown>) {
   try {
@@ -44,10 +45,12 @@ async function save(fn: () => Promise<unknown>) {
 }
 
 export function Settings() {
-  const { isOwner } = useTenant();
+  const { isOwner, can } = useTenant();
   const [tab, setTab] = useState<Tab>('general');
-  const tabs = (['general', 'devices', 'menu', 'staff', 'smart'] as const).filter(
-    (t) => isOwner || (t !== 'general' && t !== 'staff'),
+  const tabs = (['general', 'devices', 'menu', 'staff', 'smart', 'branches'] as const).filter(
+    (t) =>
+      (isOwner || (t !== 'general' && t !== 'staff' && t !== 'branches')) &&
+      (t !== 'branches' || can('multiBranch')),
   );
   const current = tabs.includes(tab) ? tab : (tabs[0] as Tab);
   return (
@@ -63,6 +66,7 @@ export function Settings() {
       {current === 'menu' && <MenuSettings />}
       {current === 'staff' && <Staff />}
       {current === 'smart' && <SmartControl />}
+      {current === 'branches' && <BranchesSettings />}
     </div>
   );
 }
@@ -77,6 +81,12 @@ function General() {
   const [dayStart, setDayStart] = useState(s.businessDayStartHour);
   const [warning, setWarning] = useState(s.warningBeforeEndMinutes);
   const [footer, setFooter] = useState(s.receiptFooter);
+  const { can } = useTenant();
+  const [ppp, setPpp] = useState<number | null>(s.loyalty.piastersPerPoint);
+  const [pph, setPph] = useState(s.loyalty.pointsPerFreeHour);
+  const [pHost, setPHost] = useState(s.printer?.host ?? '');
+  const [pPort, setPPort] = useState(s.printer?.port ?? 9100);
+  const [pWidth, setPWidth] = useState<576 | 384>(s.printer?.widthPx ?? 576);
 
   return (
     <Card className="max-w-xl space-y-4">
@@ -129,6 +139,59 @@ function General() {
       <Field label={ar.settings.receiptFooter}>
         <TextInput value={footer} onChange={(e) => setFooter(e.target.value)} />
       </Field>
+      {can('loyalty') && (
+        <div className="space-y-2 rounded-xl border border-white/10 p-3">
+          <h3 className="font-bold">{ar.settings.loyalty}</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={ar.settings.piastersPerPoint}>
+              <MoneyInput value={ppp} onChange={setPpp} />
+            </Field>
+            <Field label={ar.settings.pointsPerFreeHour}>
+              <TextInput
+                type="number"
+                dir="ltr"
+                min={1}
+                value={pph}
+                onChange={(e) => setPph(Number(e.target.value))}
+              />
+            </Field>
+          </div>
+        </div>
+      )}
+      {can('printing') && (
+        <div className="space-y-2 rounded-xl border border-white/10 p-3">
+          <h3 className="font-bold">{ar.settings.printer}</h3>
+          <p className="text-sm opacity-70">{ar.settings.printerHint}</p>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label={ar.settings.printerHost}>
+              <TextInput
+                dir="ltr"
+                placeholder="192.168.1.60"
+                value={pHost}
+                onChange={(e) => setPHost(e.target.value)}
+              />
+            </Field>
+            <Field label={ar.settings.printerPort}>
+              <TextInput
+                type="number"
+                dir="ltr"
+                value={pPort}
+                onChange={(e) => setPPort(Number(e.target.value))}
+              />
+            </Field>
+            <Field label={ar.settings.printerWidth}>
+              <Segmented
+                value={String(pWidth) as '576' | '384'}
+                onChange={(v) => setPWidth(v === '384' ? 384 : 576)}
+                options={(['576', '384'] as const).map((v) => ({
+                  value: v,
+                  label: ar.settings.printerWidths[v],
+                }))}
+              />
+            </Field>
+          </div>
+        </div>
+      )}
       <Button
         onClick={() => {
           const parsed = updateSettingsInput.safeParse({
@@ -137,6 +200,8 @@ function General() {
             businessDayStartHour: dayStart,
             warningBeforeEndMinutes: warning,
             receiptFooter: footer,
+            loyalty: { piastersPerPoint: ppp ?? 0, pointsPerFreeHour: pph },
+            printer: pHost.trim() ? { host: pHost.trim(), port: pPort, widthPx: pWidth } : null,
           });
           if (!parsed.success || !name.trim()) return toast.error(ar.common.required);
           void save(() =>

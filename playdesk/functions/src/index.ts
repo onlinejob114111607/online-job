@@ -1,9 +1,14 @@
 import { setGlobalOptions } from 'firebase-functions/v2';
-import { onCall, type CallableRequest } from 'firebase-functions/v2/https';
+import { onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onDocumentUpdatedWithAuthContext } from 'firebase-functions/v2/firestore';
 import type { z } from 'zod';
 import {
+  createBranchInput,
+  createPaymobCheckoutInput,
+  createPrintJobInput,
+  listBranchesInput,
+  switchBranchInput,
   addOrderInput,
   agentTokenInput,
   createPairingCodeInput,
@@ -52,6 +57,7 @@ import * as Inv from './handlers/inventory';
 import * as Res from './handlers/reservations';
 import * as Smart from './handlers/smart';
 import { auditPriceChange } from './handlers/audit';
+import * as G from './handlers/growth';
 
 setGlobalOptions({ region: 'europe-west1', maxInstances: 20 });
 
@@ -196,7 +202,31 @@ export const fixedSessionsTick = onSchedule(
   { schedule: 'every 1 minutes', timeZone: 'Africa/Cairo' },
   async () => {
     const r = await Smart.checkFixedSessions();
-    const cleaned = await Smart.cleanupPairingCodes();
+    const cleaned = (await Smart.cleanupPairingCodes()) + (await G.cleanupPrintJobs());
     if (r.warn || r.off || cleaned) console.log('fixedSessionsTick', { ...r, cleaned });
   },
 );
+
+// ---------- المرحلة 5: النمو ----------
+export const createPrintJob = tenantCallable(createPrintJobInput, ALL, G.createPrintJob);
+export const createBranch = tenantCallable(createBranchInput, ['owner'], G.createBranch);
+export const listBranches = tenantCallable(listBranchesInput, ['owner'], (c) => G.listBranches(c));
+export const switchBranch = tenantCallable(switchBranchInput, ['owner'], G.switchBranch);
+export const createPaymobCheckout = tenantCallable(createPaymobCheckoutInput, ['owner'], (c, i) =>
+  G.createPaymobCheckout(c, i),
+);
+
+/** إشعار Paymob بنتيجة المعاملة (HMAC-SHA512 في ?hmac=). */
+export const paymobWebhook = onRequest(async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).send('method not allowed');
+    return;
+  }
+  try {
+    const r = await G.handlePaymobNotification(req.body, req.query.hmac);
+    res.status(r.status).send(r.message);
+  } catch (e) {
+    console.error('paymobWebhook', e);
+    res.status(500).send('error');
+  }
+});

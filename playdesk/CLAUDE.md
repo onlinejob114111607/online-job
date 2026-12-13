@@ -310,6 +310,32 @@ agents                       + createdAt
 - `fixedSessionsTick` كل دقيقة: `warn` قبل النهاية بـ `warningBeforeEndMinutes` ثم `power_off` عند الانتهاء (مرة واحدة لكل منهما).
 - `controller` في الجهاز لا يُعدَّل مباشرة من العميل (عبر `setDeviceController` فقط لفرض الباقة).
 
+### 5.12 إضافات المرحلة 5 (النمو)
+
+```
+tenants.settings   + loyalty: { piastersPerPoint (افتراضي 1000 = نقطة لكل 10 ج), pointsPerFreeHour (افتراضي 100) }
+                   + printer: null | { host, port (9100), widthPx: 576 (80مم) | 384 (58مم) }
+tenants            + parentTenantId: string | null       # الفرع يشير لمحله الرئيسي
+users              + branchIds: string[]                 # فروع المالك (الرئيسي + الفروع)
+customers/{phone}  + lastVisitAt                          # معرّف العميل = رقم الموبايل المُطبَّع (01xxxxxxxxx)
+invoices           + customerId | null, pointsEarned, pointsRedeemed
+tenants/{t}/printJobs/{id}
+  raster (base64, صورة 1-bit صف بصف)، widthPx، heightPx (≤ 4000)
+  status: "pending" | "done" | "failed"، createdBy، createdAt، executedAt، error، agentId
+```
+
+- **الولاء:** `pay` يقبل `customer {phone, name}` و `redeemHours`. الساعة المجانية = سعر آخر مقطع، بحد أقصى تكلفة الوقت،
+  وتُضاف لـ `discountPiasters`. النقاط المكتسبة = `floor(الإجمالي بعد الخصم ÷ piastersPerPoint)`. كله في نفس Transaction الدفع.
+- **الطباعة:** الواجهة ترسم الفاتورة على Canvas (لدعم العربية) وتحوّلها لصورة 1-bit، `createPrintJob` يتحقق من الأبعاد،
+  والوكيل يرسلها بأوامر ESC/POS (`GS v 0` ثم قص) إلى `host:9100`. أوامر الطباعة تُحذف بعد يوم (`fixedSessionsTick`).
+- **لوحة المالك:** شاشة ويب موبايل-أولًا (`ownerApp`) بدل تطبيق Flutter منفصل: دخل اليوم الحي، الجلسات الجارية، النواقص، حالة الوكيل.
+- **الفروع:** الفرع = محل مستقل (`tenants/{id}`) له `parentTenantId`. `createBranch` (المالك، `multiBranch`، حتى `maxBranches` شاملًا الرئيسي)
+  ينسخ الإعدادات وأنواع الأجهزة والاشتراك. `switchBranch` يغيّر `tenantId` في Custom Claims والواجهة تحدّث التوكن.
+  `listBranches` يعرض الفروع. تفعيل/تعديل اشتراك المحل الرئيسي ينعكس على كل فروعه، والدفع من الرئيسي فقط.
+- **بوابة الدفع:** `functions/src/payments/` — واجهة `PaymentProvider` + `manualProvider` + `paymobProvider` (Intention API + Unified Checkout).
+  `createPaymobCheckout` ينشئ `paymentRequest` بطريقة `paymob` و `special_reference = tenantId/requestId`،
+  و `paymobWebhook` (HTTP) يتحقق من HMAC-SHA512 والمبلغ والعملة ثم يفعّل الاشتراك مرة واحدة. معطّلة افتراضيًا (`functions/.env`).
+
 ---
 
 ## 6. منطق الحساب (Pricing Engine) — `packages/shared/pricing.ts`
@@ -503,11 +529,11 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - [x] شاشة ربط الوكيل واختبار كل جهاز.
 
 ### المرحلة 5 — النمو
-- [ ] الولاء (نقاط ← ساعات مجانية).
-- [ ] طباعة حرارية (ESC/POS عبر الوكيل المحلي).
-- [ ] تطبيق المالك (Flutter) أو تحسين واجهة الموبايل.
-- [ ] الفروع المتعددة.
-- [ ] بوابة دفع (Paymob/Fawry) خلف `PaymentProvider`.
+- [x] الولاء (نقاط ← ساعات مجانية).
+- [x] طباعة حرارية (ESC/POS عبر الوكيل المحلي).
+- [x] تطبيق المالك (Flutter) أو تحسين واجهة الموبايل. — نُفّذت كلوحة مالك ويب (PWA) موبايل-أولًا.
+- [x] الفروع المتعددة.
+- [x] بوابة دفع (Paymob/Fawry) خلف `PaymentProvider`. — Paymob؛ Fawry يُضاف بتنفيذ نفس الواجهة.
 
 ---
 

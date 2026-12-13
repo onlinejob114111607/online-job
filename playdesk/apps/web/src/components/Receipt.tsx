@@ -2,6 +2,9 @@ import type { PaymentMethod } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { dateTime, money } from '../lib/format';
 import { useTenant } from '../store/tenant';
+import { toast } from '../store/toast';
+import { callNow, newOpId } from '../lib/api';
+import { renderReceiptRaster } from '../lib/thermal';
 import { Button, Modal } from './ui';
 
 export interface ReceiptData {
@@ -29,8 +32,9 @@ function receiptText(tenantName: string, footer: string, r: ReceiptData): string
 }
 
 export function Receipt({ data, onClose }: { data: ReceiptData | null; onClose: () => void }) {
-  const { tenant } = useTenant();
+  const { tenant, can } = useTenant();
   if (!data) return null;
+  const printer = can('printing') ? tenant.settings.printer : null;
   return (
     <Modal open onClose={onClose} title={`${ar.receipt.title} #${data.number}`}>
       <div id="receipt" className="space-y-1 rounded-xl bg-white p-4 text-black">
@@ -73,6 +77,33 @@ export function Receipt({ data, onClose }: { data: ReceiptData | null; onClose: 
         <Button className="flex-1" onClick={() => window.print()}>
           {ar.receipt.print}
         </Button>
+        {printer && (
+          <Button
+            className="flex-1"
+            onClick={async () => {
+              try {
+                await document.fonts.ready;
+                const { base64, heightPx } = renderReceiptRaster(
+                  printer.widthPx,
+                  tenant.name,
+                  tenant.settings.receiptFooter,
+                  data,
+                );
+                await callNow('createPrintJob', {
+                  opId: newOpId(),
+                  rasterBase64: base64,
+                  widthPx: printer.widthPx,
+                  heightPx,
+                });
+                toast.success(ar.receipt.thermalSent);
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : ar.errors.generic);
+              }
+            }}
+          >
+            {ar.receipt.thermal}
+          </Button>
+        )}
         <Button
           variant="success"
           className="flex-1"

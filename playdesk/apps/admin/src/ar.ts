@@ -38,6 +38,7 @@ export const ar = {
     plan: 'الباقة',
     status: 'الحالة',
     periodEnd: 'نهاية الفترة',
+    branches: (n: number) => `+ ${n} فروع (تتبع نفس الاشتراك)`,
     actions: 'إجراءات',
     extendMonth: '+ شهر',
     activate: 'تفعيل',

@@ -70,6 +70,9 @@ export async function submitPaymentRequest(
 ) {
   const plan = await getPlan(null, input.planId);
   if (!plan.active) fail('failed-precondition', 'هذه الباقة غير متاحة');
+  const tenantSnap = await db.doc(paths.tenant(caller.tenantId)).get();
+  if (tenantSnap.get('parentTenantId'))
+    fail('failed-precondition', 'ادفع الاشتراك من المحل الرئيسي');
   if (input.proofPath && !input.proofPath.startsWith(`tenants/${caller.tenantId}/payments/`)) {
     fail('invalid-argument', 'مسار صورة التحويل غير صالح');
   }
@@ -105,6 +108,9 @@ export async function activateSubscription(
   tx: Transaction,
 ): Promise<void> {
   const tenant = await getTenant(tx, tenantId);
+  const branches = await tx.get(
+    db.collection(paths.tenants()).where('parentTenantId', '==', tenantId),
+  );
   const end = extendPeriodEnd(
     tenant.subscription.status === 'trial'
       ? Date.now()
@@ -112,12 +118,15 @@ export async function activateSubscription(
     Date.now(),
     period,
   );
-  tx.update(db.doc(paths.tenant(tenantId)), {
+  const update = {
     'subscription.status': 'active',
     'subscription.planId': planId,
     'subscription.period': period,
     'subscription.currentPeriodEnd': Timestamp.fromMillis(end),
-  });
+  };
+  tx.update(db.doc(paths.tenant(tenantId)), update);
+  // الفروع تتبع اشتراك المحل الرئيسي
+  branches.docs.forEach((b) => tx.update(b.ref, update));
 }
 
 function toMs(t: { toMillis(): number } | Date): number {
@@ -147,14 +156,21 @@ export async function adminSetSubscription(_admin: AuthInfo, input: AdminSetSubs
   const snap = await ref.get();
   if (!snap.exists) fail('not-found', 'المحل غير موجود');
   if (input.planId) await getPlan(null, input.planId);
-  const update: Record<string, unknown> = {};
+  const update: Record<string, string | Timestamp> = {};
   if (input.status) update['subscription.status'] = input.status;
   if (input.planId) update['subscription.planId'] = input.planId;
   if (input.period) update['subscription.period'] = input.period;
   if (input.currentPeriodEnd)
     update['subscription.currentPeriodEnd'] = Timestamp.fromMillis(input.currentPeriodEnd);
   if (Object.keys(update).length === 0) fail('invalid-argument', 'لا يوجد تغيير');
-  await ref.update(update);
+  const batch = db.batch();
+  batch.update(ref, update);
+  const branches = await db
+    .collection(paths.tenants())
+    .where('parentTenantId', '==', input.tenantId)
+    .get();
+  branches.docs.forEach((b) => batch.update(b.ref, update));
+  await batch.commit();
   return { ok: true as const };
 }
 

@@ -314,3 +314,52 @@ describe('قواعد الوكيل المحلي (المرحلة 4)', () => {
     await assertFails(getDoc(doc(agent(), 'agentSecrets/a1')));
   });
 });
+
+describe('المرحلة 5: الطباعة والفروع والعملاء', () => {
+  const agent = (agentId = 'a1') =>
+    env
+      .authenticatedContext(`agent:${agentId}`, { role: 'agent', tenantId: A, agentId })
+      .firestore() as unknown as Firestore;
+
+  beforeAll(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, `tenants/${A}/printJobs/p1`), {
+        raster: 'AA==',
+        widthPx: 576,
+        heightPx: 1,
+        status: 'pending',
+        agentId: null,
+      });
+      await setDoc(doc(db, `tenants/${A}/customers/01001112222`), { name: 'أحمد', points: 10 });
+    });
+  });
+
+  it('الوكيل يحدّث نتيجة الطباعة فقط، والموظف لا يكتب أوامر الطباعة', async () => {
+    const ref = doc(agent(), `tenants/${A}/printJobs/p1`);
+    await assertSucceeds(getDoc(ref));
+    await assertFails(updateDoc(ref, { raster: 'BB==' }));
+    await assertFails(updateDoc(ref, { status: 'done', agentId: 'a2' }));
+    await assertSucceeds(updateDoc(ref, { status: 'done', executedAt: new Date(), agentId: 'a1' }));
+    const cashier = as('cashierA', 'cashier', A);
+    await assertSucceeds(getDoc(doc(cashier, `tenants/${A}/printJobs/p1`)));
+    await assertFails(setDoc(doc(cashier, `tenants/${A}/printJobs/p2`), { status: 'pending' }));
+    await assertFails(getDoc(doc(as('ownerB', 'owner', B), `tenants/${A}/printJobs/p1`)));
+  });
+
+  it('العملاء: قراءة لموظفي المحل فقط، والنقاط لا تُعدَّل مباشرة', async () => {
+    const cashier = as('cashierA', 'cashier', A);
+    await assertSucceeds(getDoc(doc(cashier, `tenants/${A}/customers/01001112222`)));
+    await assertFails(
+      updateDoc(doc(as('ownerA', 'owner', A), `tenants/${A}/customers/01001112222`), {
+        points: 999,
+      }),
+    );
+    await assertFails(getDoc(doc(agent(), `tenants/${A}/customers/01001112222`)));
+  });
+
+  it('المالك لا يغيّر تبعية الفرع (parentTenantId)', async () => {
+    const owner = as('ownerA', 'owner', A);
+    await assertFails(updateDoc(doc(owner, `tenants/${A}`), { parentTenantId: B }));
+  });
+});

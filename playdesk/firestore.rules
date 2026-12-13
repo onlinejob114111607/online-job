@@ -120,6 +120,14 @@ service cloud.firestore {
           && request.resource.data.status in ['pending', 'done', 'failed']
           && request.resource.data.agentId == claims().agentId;
       }
+      // ---- الطباعة الحرارية (المرحلة 5): الإنشاء عبر createPrintJob ----
+      match /printJobs/{id} {
+        allow read: if inTenant(t) || isAgent(t);
+        allow update: if isAgent(t)
+          && onlyChanges(['status', 'executedAt', 'error', 'agentId'])
+          && request.resource.data.status in ['pending', 'done', 'failed']
+          && request.resource.data.agentId == claims().agentId;
+      }
     }
 
     // لوحة الأدمن: مراجعة طلبات الدفع لكل المحلات

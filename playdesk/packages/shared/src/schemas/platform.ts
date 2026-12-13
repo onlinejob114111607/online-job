@@ -40,6 +40,8 @@ export const userSchema = z
     role: roleSchema,
     active: z.boolean(),
     createdAt: timestampSchema,
+    /** المرحلة 5: فروع المالك (يتنقل بينها عبر switchBranch) */
+    branchIds: z.array(idSchema).default([]),
   })
   .refine((u) => (u.role === 'super_admin') === (u.tenantId === null), {
     message: 'super_admin فقط بلا tenantId، وباقي الأدوار يجب أن تنتمي لمحل',
