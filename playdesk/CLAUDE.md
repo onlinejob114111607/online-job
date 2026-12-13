@@ -1,0 +1,466 @@
+# CLAUDE.md — نظام إدارة صالات البلايستيشن والكافيه (SaaS)
+
+> الاسم التجاري للنظام لم يُحدَّد بعد. الاسم المؤقت في الكود: **PlayDesk** (`playdesk`).
+> هذا الملف هو المرجع الكامل للمشروع. اقرأه كاملًا قبل أي كتابة كود، والتزم به.
+
+---
+
+## 1. فكرة المشروع
+
+نظام سحابي (SaaS) يُباع باشتراك شهري لأصحاب صالات البلايستيشن والكافيهات في مصر.
+كل محل (Tenant) يسجّل حسابًا خاصًا، ويدير منه:
+
+- الأجهزة (PS5 / PS4 / رومات VIP) وحساب وقت اللعب.
+- طلبات الكافيه وإضافتها على فاتورة الجهاز.
+- المخزون، الورديات، الحجوزات، التقارير.
+- **التحكم الذكي (اختياري):** تشغيل وإطفاء **شاشة** كل جهاز تلقائيًا عند بدء/انتهاء الوقت عبر سمارت بلج أو ESP32.
+
+صاحب النظام (المطوّر) لديه لوحة **Super Admin** لإدارة المحلات المشتركة والباقات والمدفوعات.
+
+**أول عميل تجريبي:** «مكانك» — بلايستيشن وكافيه، مركز العدوة (5 × PS5، 4 × PS4، رومات VIP، دوام 9:00 ص → 3:00 ص).
+
+---
+
+## 2. الأدوار والصلاحيات
+
+| الدور | الوصف | الصلاحيات |
+|---|---|---|
+| `super_admin` | صاحب النظام | كل المحلات، الباقات، تفعيل/إيقاف الاشتراكات، إحصائيات عامة |
+| `owner` | صاحب المحل | كل بيانات محله، الإعدادات، الأسعار، الموظفين، التقارير، الأرباح |
+| `manager` | مدير الصالة | تشغيل يومي + مخزون + تقارير يومية، بدون أرباح وإعدادات الاشتراك |
+| `cashier` | الكاشير | بدء/إنهاء الجلسات، الطلبات، الدفع، فتح/إغلاق الوردية فقط |
+
+- الكاشير **لا يستطيع** حذف جلسة أو فاتورة مدفوعة، ولا تعديل الأسعار. أي إلغاء يتطلب سببًا ويُسجَّل في `auditLogs`.
+
+---
+
+## 3. التقنيات (Stack)
+
+| الطبقة | التقنية |
+|---|---|
+| الواجهة | React 18 + Vite + **TypeScript** + TailwindCSS، تطبيق **PWA** |
+| إدارة الحالة | Zustand + TanStack Query (أو مستمعات Firestore مباشرة) |
+| الباك إند | Firebase: Auth, Firestore, Cloud Functions (Node 20, TS), Hosting, Storage |
+| التحقق من البيانات | Zod (مشترك بين الواجهة والـ Functions) |
+| الوكيل المحلي | Node.js 20 + TypeScript + `firebase-admin` (يعمل على لابتوب الكاشير أو Raspberry Pi) |
+| الهاردوير | Sonoff (Tasmota أو DIY Mode) / ESP32 + Relay (Arduino C++) |
+| الاختبارات | Vitest للمنطق، Firebase Emulator Suite لقواعد الأمان والـ Functions |
+
+### متطلبات عامة
+
+- **الواجهة بالعربية بالكامل، RTL**، خط **Cairo** من Google Fonts. الأرقام بالأرقام الغربية (0-9).
+- العملة: **جنيه مصري (EGP)**، تُخزَّن المبالغ كـ **أعداد صحيحة بالقرش** (`amountPiasters`) لتجنّب أخطاء الكسور، وتُعرض بالجنيه.
+- المنطقة الزمنية: `Africa/Cairo`. كل الطوابع الزمنية `Timestamp` من السيرفر.
+- **يوم العمل (Business Day):** المحلات تعمل بعد منتصف الليل، لذلك يوم العمل يبدأ من ساعة قابلة للضبط (افتراضي 6:00 ص). جلسة بدأت 1:00 فجرًا تُحسب على يوم العمل السابق.
+- يعمل على لابتوب (شاشة الكاشير الرئيسية) وعلى الموبايل (المالك).
+
+---
+
+## 4. هيكل المستودع (Monorepo)
+
+```
+playdesk/
+├── CLAUDE.md
+├── package.json                # pnpm workspaces
+├── firebase.json
+├── firestore.rules
+├── firestore.indexes.json
+├── apps/
+│   ├── web/                    # تطبيق المحل (React PWA)
+│   └── admin/                  # لوحة Super Admin (React)
+├── functions/                  # Cloud Functions
+├── agent/                      # الوكيل المحلي للتحكم بالشاشات
+├── firmware/
+│   └── esp32-relay/            # كود ESP32 (Arduino)
+└── packages/
+    └── shared/                 # الأنواع (types)، Zod schemas، منطق التسعير المشترك
+```
+
+> **منطق حساب السعر يوضع في `packages/shared`** ويُستخدم في الواجهة (للعرض الحي) وفي Functions (للحساب النهائي المعتمد).
+
+---
+
+## 5. نموذج البيانات (Firestore)
+
+كل بيانات المحل تحت `tenants/{tenantId}/...`. لا توجد أي بيانات محل خارج هذا المسار.
+
+### 5.1 المجموعات العامة
+
+```
+plans/{planId}
+  name: "starter" | "pro" | "business"
+  displayName: string             # "ستارتر"
+  priceMonthlyPiasters: number
+  priceYearlyPiasters: number
+  limits: { maxDevices: number | null, maxUsers: number | null, maxBranches: number }
+  features: {
+    inventory: bool, vip: bool, shifts: bool, fullReports: bool,
+    multiBranch: bool, ownerApp: bool, loyalty: bool, printing: bool, smartControl: bool
+  }
+  active: bool
+
+users/{uid}
+  displayName, phone, email
+  tenantId: string | null          # null لـ super_admin
+  role: "super_admin" | "owner" | "manager" | "cashier"
+  active: bool
+  createdAt
+```
+
+> الدور و `tenantId` يُنسخان أيضًا إلى **Custom Claims** عبر Function، وقواعد الأمان تعتمد على الـ Claims.
+
+### 5.2 المحل
+
+```
+tenants/{tenantId}
+  name: string                     # "مكانك"
+  phone, address, logoUrl
+  ownerUid: string
+  settings: {
+    currency: "EGP",
+    timezone: "Africa/Cairo",
+    businessDayStartHour: 6,
+    openingHours: { open: "09:00", close: "03:00" },
+    billingRounding: "minute" | "5min" | "15min",   # تقريب الحساب
+    minimumChargeMinutes: number,                    # أقل مدة تُحسب (مثلًا 15)
+    warningBeforeEndMinutes: 5,
+    receiptFooter: string
+  }
+  subscription: {
+    planId: string,
+    status: "trial" | "active" | "past_due" | "suspended" | "cancelled",
+    trialEndsAt: Timestamp | null,
+    currentPeriodEnd: Timestamp,
+    graceDays: 3
+  }
+  createdAt
+```
+
+### 5.3 الأجهزة والأسعار
+
+```
+tenants/{t}/deviceTypes/{typeId}
+  name: "PS5" | "PS4" | "VIP Room" | string
+  rates: {
+    single: number,    # سعر الساعة بالقرش — لاعب/لاعبين
+    multi:  number     # سعر الساعة بالقرش — 4 لاعبين (Multi)
+  }
+  sortOrder
+
+tenants/{t}/devices/{deviceId}
+  label: "PS5 - 1"
+  typeId: string
+  status: "available" | "busy" | "reserved" | "maintenance"
+  currentSessionId: string | null
+  controller: null | {               # التحكم الذكي (اختياري)
+    kind: "tasmota" | "sonoff_diy" | "esp32",
+    host: "192.168.1.50",
+    port: number | null,
+    deviceKey: string | null         # لـ Sonoff DIY
+  }
+  sortOrder
+```
+
+### 5.4 الجلسات (قلب النظام)
+
+```
+tenants/{t}/sessions/{sessionId}
+  deviceId, deviceTypeId
+  shiftId
+  businessDay: "2026-12-13"
+  mode: "open" | "fixed"             # مفتوح أو وقت محدد مسبقًا
+  plannedMinutes: number | null      # في حالة fixed
+  segments: [                        # كل تغيير (جهاز/نمط لعب/سعر) = مقطع جديد
+    { deviceId, playMode: "single"|"multi", ratePerHour, startedAt, endedAt | null }
+  ]
+  pauses: [ { startedAt, endedAt | null } ]
+  status: "running" | "paused" | "ended" | "cancelled"
+  timeChargePiasters: number         # يُحسب نهائيًا عند الإنهاء
+  orderIds: string[]
+  customerId: string | null
+  startedBy, endedBy, startedAt, endedAt
+  cancelReason: string | null
+```
+
+**قاعدة ذهبية:** الوقت **لا يُخزَّن كعدّاد**. يُحسب دائمًا من `startedAt` و `endedAt` (طوابع السيرفر) مطروحًا منها فترات الإيقاف. هذا يجعل النظام صحيحًا حتى لو أُغلق المتصفح أو انقطع النت.
+
+### 5.5 الكافيه والمخزون
+
+```
+tenants/{t}/menuCategories/{catId}    name, sortOrder
+tenants/{t}/menuItems/{itemId}
+  name, categoryId, pricePiasters, active
+  stockItemId: string | null, stockQtyPerUnit: number
+
+tenants/{t}/stockItems/{stockId}
+  name, unit: "piece"|"kg"|"liter", qty, lowStockThreshold, costPiasters
+
+tenants/{t}/orders/{orderId}
+  sessionId: string | null           # null = طلب كافيه بدون جهاز
+  items: [ { itemId, name, qty, unitPricePiasters } ]
+  totalPiasters
+  status: "open" | "billed" | "cancelled"
+  createdBy, createdAt
+```
+
+### 5.6 الفواتير والورديات والمصاريف
+
+```
+tenants/{t}/invoices/{invoiceId}
+  number: number                     # تسلسلي لكل محل (عبر Transaction على counter)
+  sessionId | null, orderIds[]
+  timeChargePiasters, ordersPiasters, discountPiasters, totalPiasters
+  paymentMethod: "cash" | "instapay" | "vodafone_cash" | "card"
+  shiftId, businessDay, paidAt, cashierUid
+
+tenants/{t}/shifts/{shiftId}
+  cashierUid, openedAt, closedAt | null
+  openingCashPiasters, expectedCashPiasters, countedCashPiasters, differencePiasters
+  notes
+
+tenants/{t}/expenses/{expenseId}
+  category, amountPiasters, note, businessDay, createdBy, createdAt
+
+tenants/{t}/reservations/{resId}        # حجوزات VIP
+  deviceId, customerName, customerPhone, startAt, endAt, status, depositPiasters
+
+tenants/{t}/customers/{customerId}      # نظام الولاء
+  name, phone, points, totalSpentPiasters, visits
+
+tenants/{t}/counters/{name}             # invoiceNumber وغيرها
+tenants/{t}/auditLogs/{logId}           # action, actorUid, targetPath, before, after, reason, at
+```
+
+### 5.7 التحكم الذكي
+
+```
+tenants/{t}/agents/{agentId}
+  name: "لابتوب الكاشير"
+  lastHeartbeatAt, version, online: bool
+
+tenants/{t}/deviceCommands/{cmdId}
+  deviceId, action: "power_on" | "power_off" | "warn"
+  status: "pending" | "done" | "failed"
+  createdAt, executedAt, error
+```
+
+---
+
+## 6. منطق الحساب (Pricing Engine) — `packages/shared/pricing.ts`
+
+```ts
+calculateTimeCharge(session, settings, now): {
+  billableMinutes: number,
+  chargePiasters: number,
+  breakdown: Array<{ segmentIndex, minutes, ratePerHour, chargePiasters }>
+}
+```
+
+القواعد:
+
+1. لكل مقطع (segment): `دقائق المقطع = (endedAt ?? now) - startedAt - (فترات الإيقاف المتداخلة معه)`.
+2. `تكلفة المقطع = دقائق × (سعر الساعة ÷ 60)`، والحساب بالقرش ثم التقريب لأقرب قرش.
+3. بعد جمع الدقائق: تطبيق `minimumChargeMinutes` ثم `billingRounding` (تقريب للأعلى).
+4. **الدقائق الإضافية** الناتجة عن الحد الأدنى أو التقريب تُحتسب بسعر **آخر مقطع** (السعر الحالي). التقريب على الثواني الكاملة.
+5. **وقت محدد (fixed):** لا يُحتسب أكثر من `plannedMinutes` حتى لو ظلت الجلسة مفتوحة بانتظار الدفع؛ الإنهاء المبكر يُحسب بالوقت الفعلي.
+6. **نقل الزبون لجهاز آخر** أو **تغيير النمط single ↔ multi**: يُغلق المقطع الحالي ويُفتح مقطع جديد بالسعر الجديد. لا يضيع أي وقت.
+7. السعر يُنسخ داخل المقطع وقت بدايته (`ratePerHour`)، فتغيير الأسعار لاحقًا لا يؤثر على الجلسات القديمة.
+8. الواجهة تعرض السعر الحي كل ثانية باستخدام نفس الدالة، وعند الإنهاء تحسب Cloud Function القيمة النهائية المعتمدة.
+
+**اكتب اختبارات Vitest شاملة لهذه الدالة** (إيقاف، نقل، تغيير نمط، تقريب، حد أدنى، جلسة تعبر منتصف الليل).
+
+---
+
+## 7. دورة الجلسة (State Machine)
+
+```
+available ──start──▶ busy(running) ──pause──▶ busy(paused) ──resume──▶ running
+                         │                                           
+                         ├──transfer(to device X)──▶ X busy, القديم available
+                         ├──extend (fixed mode)
+                         └──end──▶ checkout (فاتورة) ──pay──▶ device available
+```
+
+- **بدء الجلسة:** Transaction تتحقق أن الجهاز `available`، تنشئ الجلسة، تحدّث الجهاز، وتنشئ `deviceCommand: power_on` إذا كان للجهاز controller.
+- **وقت محدد (fixed):** عند `plannedMinutes - warningBeforeEndMinutes` يُرسل أمر `warn`، وعند الانتهاء يظهر تنبيه للكاشير ويُرسل `power_off`، وتتحول الجلسة لحالة "انتهى الوقت — بانتظار الدفع".
+- **وقت مفتوح (open):** لا إطفاء تلقائي. الإطفاء عند ضغط "إنهاء".
+- الجدولة: Cloud Function مجدولة كل دقيقة (`onSchedule`) تفحص الجلسات الثابتة المنتهية، **و** الوكيل المحلي يفحص محليًا كل 10 ثوانٍ (احتياطًا لانقطاع النت).
+
+---
+
+## 8. الباقات والاشتراكات
+
+| الباقة | الحد | المميزات | شهري | سنوي |
+|---|---|---|---|---|
+| ستارتر | 6 أجهزة، 2 مستخدمين | الأجهزة، حساب الوقت، الكافيه، الفاتورة، تقرير يومي | 300 ج | 3,000 ج |
+| برو | 15 جهاز، 5 مستخدمين | + المخزون، VIP والحجوزات، الورديات، التقارير الكاملة | 600 ج | 6,000 ج |
+| بيزنس | غير محدود | + فروع متعددة، تطبيق المالك، الولاء، الطباعة، التحكم الذكي | 1,000 ج | 10,000 ج |
+
+- تجربة مجانية **14 يومًا** على باقة برو.
+- **فرض الحدود في مكانين:** الواجهة (إخفاء/قفل الميزة مع رسالة "رقّي باقتك") **و** قواعد Firestore/Functions (منع إنشاء جهاز يتجاوز `maxDevices`).
+- عند انتهاء الفترة: `past_due` لمدة `graceDays` مع شريط تحذير، ثم `suspended`: **قراءة فقط** (يرى التقارير ولا يبدأ جلسات جديدة). لا تُحذف أي بيانات.
+- **الدفع في المرحلة الأولى يدوي:** المحل يحوّل عبر إنستا باي/فودافون كاش ويرسل صورة التحويل (Storage)، والـ Super Admin يفعّل من لوحته. ابنِ كود الدفع خلف واجهة `PaymentProvider` ليسهل لاحقًا ربط Paymob/Fawry.
+
+---
+
+## 9. التحكم الذكي بالشاشات (Hardware)
+
+### 9.1 مبدأ الأمان — إلزامي
+
+- **لا نقطع الكهرباء عن جهاز البلايستيشن أبدًا.** القطع يكون عن **الشاشة فقط**. قطع كهرباء الـ PS قد يتلف البيانات.
+- يجب ضبط الشاشة على "التشغيل التلقائي عند عودة الكهرباء" (Power On Behavior / Auto Power On). يُذكر هذا في دليل التركيب داخل التطبيق.
+- كل ريليه يُركَّب معه مفتاح يدوي احتياطي.
+
+### 9.2 المعمارية
+
+```
+[تطبيق الويب] ──يكتب──▶ Firestore: deviceCommands (pending)
+                                   │
+                      onSnapshot   ▼
+                     [Agent محلي على الشبكة]
+                                   │  HTTP عبر الشبكة المحلية
+                                   ▼
+                [Sonoff/Tasmota أو ESP32] ──▶ فيشة الشاشة
+                                   │
+               Agent يحدّث الأمر: done / failed
+```
+
+لماذا وكيل محلي؟ التطبيق يعمل على HTTPS ولا يستطيع المتصفح مخاطبة أجهزة الشبكة المحلية (HTTP) مباشرة.
+
+### 9.3 الوكيل المحلي `agent/`
+
+- يسجّل الدخول بحساب خدمة خاص بالمحل (Custom Token يُولَّد من لوحة المالك عبر "ربط جهاز تحكم" + كود اقتران من 6 أرقام).
+- يستمع لـ `deviceCommands` بحالة `pending` لمحله فقط، ينفّذها، ثم يحدّث الحالة.
+- يرسل `heartbeat` كل 30 ثانية إلى `agents/{agentId}`؛ الواجهة تعرض "التحكم الذكي: متصل/غير متصل".
+- **وضع عدم الاتصال:** يحتفظ بنسخة محلية من الجلسات الجارية ذات الوقت المحدد ويطفئ الشاشات في موعدها حتى لو انقطع النت.
+- إعادة المحاولة 3 مرات للأمر الفاشل، ثم `failed` مع رسالة الخطأ وتنبيه للكاشير.
+- يُشغَّل كخدمة دائمة (pm2 على ويندوز، أو systemd على Raspberry Pi). أضف `README` بخطوات التثبيت.
+
+بروتوكولات الأجهزة (طبقة `drivers/` بواجهة موحدة `setPower(on: boolean)` و `warn()`):
+
+| النوع | تشغيل | إطفاء |
+|---|---|---|
+| Tasmota | `GET http://{host}/cm?cmnd=Power%20On` | `GET http://{host}/cm?cmnd=Power%20Off` |
+| Sonoff DIY (R3) | `POST http://{host}:8081/zeroconf/switch` body `{"deviceid":"","data":{"switch":"on"}}` | نفسه مع `"off"` |
+| ESP32 (الخاص بنا) | `POST http://{host}/power` body `{"on":true}` + هيدر `X-Key` | `{"on":false}` |
+
+### 9.4 فيرموير ESP32 `firmware/esp32-relay/`
+
+- Arduino C++، يتصل بالواي فاي (إعداد أولي عبر WiFiManager كنقطة وصول).
+- Endpoints: `POST /power` و `POST /warn` (يشغّل بازر 3 نغمات) و `GET /status`.
+- يتحقق من هيدر `X-Key` (مفتاح سري يُضبط عند الإعداد).
+- عند إعادة التشغيل يحتفظ بآخر حالة للريليه (Preferences/NVS).
+- اسم mDNS: `playdesk-relay-XXXX.local`.
+
+---
+
+## 10. الشاشات (Screens)
+
+### تطبيق المحل `apps/web`
+
+1. **تسجيل الدخول** + اختيار الوردية (فتح وردية برصيد افتتاحي).
+2. **لوحة الأجهزة (الشاشة الرئيسية):** شبكة كروت، لكل جهاز: الاسم، النوع، الحالة بلون (أخضر متاح، أحمر مشغول، أصفر محجوز، رمادي صيانة)، المؤقت الحي، التكلفة الحالية، أيقونة حالة التحكم الذكي. ضغطة على الكرت تفتح لوحة جانبية: بدء (مفتوح/وقت محدد، فردي/جماعي)، إيقاف مؤقت، نقل، تمديد، إضافة طلب، إنهاء.
+3. **نقطة بيع الكافيه:** أقسام ومنتجات كبيرة سهلة اللمس، إضافة الطلب لجهاز أو كطلب مستقل.
+4. **الدفع والفاتورة:** تفصيل الوقت + الطلبات + الخصم + طريقة الدفع + طباعة/مشاركة واتساب.
+5. **الحجوزات:** جدول زمني لرومات VIP.
+6. **المخزون:** الأصناف، الكميات، تنبيه النقص، توريد.
+7. **المصاريف.**
+8. **إغلاق الوردية:** المتوقع مقابل الفعلي والفرق.
+9. **التقارير:** يومي/أسبوعي/شهري — الدخل (وقت/كافيه)، أكثر جهاز تشغيلًا، أكثر صنف مبيعًا، المصاريف، صافي الربح، مقارنة الورديات.
+10. **الإعدادات (للمالك):** بيانات المحل، الأجهزة وأنواعها وأسعارها، المنيو، الموظفون والأدوار، التحكم الذكي (ربط Agent، تعيين IP لكل جهاز، زر "اختبار")، الاشتراك والفواتير.
+
+### لوحة الأدمن `apps/admin`
+
+- قائمة المحلات وحالة اشتراك كل منها، تفعيل/تمديد/إيقاف، مراجعة صور التحويلات، إدارة الباقات، إحصائيات (MRR، عدد المحلات النشطة، التجارب).
+
+### معايير الواجهة
+
+- تصميم داكن بطابع الجيمنج (خلفية `#07070D`، أساسي `#00E5FF`، ثانوي `#FF4FA3`)، مع وضع فاتح اختياري.
+- أزرار لا تقل عن 44px (شاشات لمس). المؤقتات بخط أرقام أحادي العرض.
+- كل العمليات الحساسة بنافذة تأكيد. رسائل الخطأ بالعربية وواضحة.
+
+---
+
+## 11. الأمان (firestore.rules)
+
+- المستخدم لا يقرأ ولا يكتب إلا تحت `tenants/{request.auth.token.tenantId}`.
+- `super_admin` فقط يكتب في `plans` و `tenants/{t}.subscription`.
+- إنشاء/إنهاء الجلسات وإصدار الفواتير وأرقامها عبر **Cloud Functions (Callable)** فقط، وليس كتابة مباشرة من العميل.
+- الكاشير لا يعدّل `deviceTypes.rates` ولا `menuItems.pricePiasters` ولا يحذف الفواتير.
+- إذا كان `subscription.status == "suspended"`: منع إنشاء جلسات وطلبات جديدة.
+- اكتب اختبارات قواعد الأمان باستخدام `@firebase/rules-unit-testing`.
+
+---
+
+## 12. العمل دون اتصال
+
+- تفعيل `persistentLocalCache` في Firestore بحيث تستمر الشاشة الرئيسية بالعمل وتُزامَن العمليات عند عودة النت.
+- العمليات التي تمر عبر Functions (بدء/إنهاء الجلسة): إن لم يتوفر اتصال تُكتب في **طابور محلي (IndexedDB)** مع الطابع الزمني المحلي وتُرسل عند عودة الاتصال، ويُعرض شريط "غير متصل — X عمليات بانتظار المزامنة".
+- الوكيل المحلي مسؤول عن الإطفاء في الموعد حتى بدون نت (القسم 9.3).
+
+---
+
+## 13. مراحل التنفيذ (نفّذ بالترتيب، ولا تنتقل لمرحلة قبل اكتمال سابقتها واختبارها)
+
+### المرحلة 0 — التأسيس
+- [x] إنشاء الـ monorepo (pnpm)، Vite + React + TS + Tailwind، Firebase Emulators، ESLint/Prettier.
+- [x] `packages/shared`: الأنواع + Zod schemas لكل المجموعات أعلاه.
+- [x] دالة التسعير + اختباراتها (القسم 6).
+
+### المرحلة 1 — MVP (هدف التجربة في «مكانك»)
+- [ ] Auth + Custom Claims + تسجيل محل جديد (Onboarding: اسم المحل، الأجهزة، الأسعار).
+- [ ] لوحة الأجهزة + دورة الجلسة كاملة (بدء، إيقاف، استئناف، نقل، تمديد، إنهاء).
+- [ ] المنيو والطلبات وإضافتها للجلسة.
+- [ ] الدفع والفاتورة (أرقام تسلسلية).
+- [ ] فتح/إغلاق الوردية.
+- [ ] التقرير اليومي.
+- [ ] قواعد الأمان + اختباراتها.
+- [ ] PWA قابل للتثبيت.
+
+### المرحلة 2 — الاشتراكات والأدمن
+- [ ] الباقات وفرض الحدود.
+- [ ] حالات الاشتراك (trial/past_due/suspended) + Function مجدولة يومية لتحديثها.
+- [ ] رفع إثبات الدفع + لوحة الأدمن.
+- [ ] صفحة هبوط تسويقية للنظام.
+
+### المرحلة 3 — التشغيل المتقدم
+- [ ] المخزون والخصم التلقائي + تنبيه النقص.
+- [ ] حجوزات VIP.
+- [ ] المصاريف + التقارير الكاملة.
+- [ ] سجل التدقيق (auditLogs).
+
+### المرحلة 4 — التحكم الذكي
+- [ ] `deviceCommands` + منطق الإرسال عند البدء/الإنهاء/التحذير.
+- [ ] الوكيل المحلي + drivers (Tasmota، Sonoff DIY، ESP32) + heartbeat + وضع عدم الاتصال.
+- [ ] فيرموير ESP32.
+- [ ] شاشة ربط الوكيل واختبار كل جهاز.
+
+### المرحلة 5 — النمو
+- [ ] الولاء (نقاط ← ساعات مجانية).
+- [ ] طباعة حرارية (ESC/POS عبر الوكيل المحلي).
+- [ ] تطبيق المالك (Flutter) أو تحسين واجهة الموبايل.
+- [ ] الفروع المتعددة.
+- [ ] بوابة دفع (Paymob/Fawry) خلف `PaymentProvider`.
+
+---
+
+## 14. معايير قبول الـ MVP
+
+1. كاشير يبدأ جلسة على PS5، يوقفها 5 دقائق، ينقلها إلى PS4، يضيف طلبين قهوة، وينهيها — والفاتورة تحسب كل جزء بسعره الصحيح دون ضياع دقيقة.
+2. إغلاق المتصفح وفتحه بعد 10 دقائق يعرض المؤقت والتكلفة صحيحين.
+3. قطع النت أثناء جلسة ثم إعادته: لا تضيع أي عملية.
+4. كاشير لا يستطيع تعديل الأسعار أو حذف فاتورة (مختبر في قواعد الأمان).
+5. محلان مختلفان لا يرى أي منهما بيانات الآخر (مختبر).
+6. تقرير اليوم يطابق مجموع الفواتير، وجلسة بدأت 1:00 فجرًا تُحسب على يوم العمل السابق.
+
+---
+
+## 15. قواعد العمل لـ Claude Code
+
+- اسأل قبل أي قرار يغيّر نموذج البيانات أعلاه، ثم حدّث هذا الملف.
+- TypeScript صارم (`strict: true`)، بدون `any`.
+- كل مبلغ مالي بالقرش (integer). لا `float` للمال أبدًا.
+- كل نص يظهر للمستخدم بالعربية، ومجمّع في ملف ترجمة `ar.ts` (تمهيدًا للتعدد اللغوي).
+- بعد كل مرحلة: شغّل الاختبارات والـ lint، وحدّث قائمة المهام في القسم 13 بوضع `[x]`.
+- لا ترفع أي مفاتيح أو أسرار للمستودع؛ استخدم `.env` و `.env.example`.
+- اكتب `README.md` لكل من `apps/web` و `agent` و `firmware` بخطوات التشغيل.

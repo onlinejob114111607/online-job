@@ -1,0 +1,108 @@
+import { z } from 'zod';
+import {
+  businessDaySchema,
+  idSchema,
+  piastersSchema,
+  signedPiastersSchema,
+  timestampSchema,
+} from './common';
+
+export const paymentMethodSchema = z.enum(['cash', 'instapay', 'vodafone_cash', 'card']);
+
+export const invoiceSchema = z
+  .object({
+    number: z.number().int().positive(),
+    sessionId: idSchema.nullable(),
+    orderIds: z.array(idSchema),
+    timeChargePiasters: piastersSchema,
+    ordersPiasters: piastersSchema,
+    discountPiasters: piastersSchema,
+    totalPiasters: piastersSchema,
+    paymentMethod: paymentMethodSchema,
+    shiftId: idSchema,
+    businessDay: businessDaySchema,
+    paidAt: timestampSchema,
+    cashierUid: idSchema,
+  })
+  .refine((i) => i.totalPiasters === i.timeChargePiasters + i.ordersPiasters - i.discountPiasters, {
+    message: 'إجمالي الفاتورة = الوقت + الطلبات − الخصم',
+    path: ['totalPiasters'],
+  });
+
+export const shiftSchema = z.object({
+  cashierUid: idSchema,
+  openedAt: timestampSchema,
+  closedAt: timestampSchema.nullable(),
+  openingCashPiasters: piastersSchema,
+  expectedCashPiasters: piastersSchema.nullable(),
+  countedCashPiasters: piastersSchema.nullable(),
+  differencePiasters: signedPiastersSchema.nullable(),
+  notes: z.string(),
+});
+
+export const expenseSchema = z.object({
+  category: z.string().min(1),
+  amountPiasters: piastersSchema.positive(),
+  note: z.string(),
+  businessDay: businessDaySchema,
+  createdBy: idSchema,
+  createdAt: timestampSchema,
+});
+
+export const reservationStatusSchema = z.enum([
+  'pending',
+  'confirmed',
+  'checked_in',
+  'completed',
+  'cancelled',
+  'no_show',
+]);
+
+export const reservationSchema = z
+  .object({
+    deviceId: idSchema,
+    customerName: z.string().min(1),
+    customerPhone: z.string().min(1),
+    startAt: timestampSchema,
+    endAt: timestampSchema,
+    status: reservationStatusSchema,
+    depositPiasters: piastersSchema,
+  })
+  .refine((r) => toMs(r.endAt) > toMs(r.startAt), {
+    message: 'نهاية الحجز يجب أن تكون بعد بدايته',
+    path: ['endAt'],
+  });
+
+export const customerSchema = z.object({
+  name: z.string().min(1),
+  phone: z.string().min(1),
+  points: z.number().int().nonnegative(),
+  totalSpentPiasters: piastersSchema,
+  visits: z.number().int().nonnegative(),
+});
+
+export const counterSchema = z.object({ value: z.number().int().nonnegative() });
+
+export const auditLogSchema = z.object({
+  action: z.string().min(1),
+  actorUid: idSchema,
+  targetPath: z.string().min(1),
+  before: z.record(z.unknown()).nullable(),
+  after: z.record(z.unknown()).nullable(),
+  reason: z.string().nullable(),
+  at: timestampSchema,
+});
+
+function toMs(t: { toMillis(): number } | Date): number {
+  return t instanceof Date ? t.getTime() : t.toMillis();
+}
+
+export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
+export type Invoice = z.infer<typeof invoiceSchema>;
+export type Shift = z.infer<typeof shiftSchema>;
+export type Expense = z.infer<typeof expenseSchema>;
+export type ReservationStatus = z.infer<typeof reservationStatusSchema>;
+export type Reservation = z.infer<typeof reservationSchema>;
+export type Customer = z.infer<typeof customerSchema>;
+export type Counter = z.infer<typeof counterSchema>;
+export type AuditLog = z.infer<typeof auditLogSchema>;

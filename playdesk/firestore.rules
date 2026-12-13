@@ -1,0 +1,24 @@
+rules_version = '2';
+
+// قواعد مبدئية (المرحلة 0): كل شيء ممنوع افتراضيًا.
+// القواعد الكاملة واختباراتها تُكتب في المرحلة 1 (القسم 11 في CLAUDE.md).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function inTenant(tenantId) { return signedIn() && request.auth.token.tenantId == tenantId; }
+
+    match /plans/{planId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /tenants/{tenantId}/{document=**} {
+      allow read: if inTenant(tenantId);
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

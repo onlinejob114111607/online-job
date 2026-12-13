@@ -1,0 +1,10 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+  - 'functions'
+
+# حزم مسموح لها بتشغيل سكربتات التثبيت
+allowBuilds:
+  esbuild: true
+  protobufjs: true
+  '@firebase/util': true

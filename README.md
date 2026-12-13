@@ -13,6 +13,7 @@
 | `joudi-landing/` | كود صفحة هبوط **جودي ستور** (3D). التفاصيل بـ `joudi-landing/README.md`. |
 | `osama-cv/` | كود **الموقع الشخصي (CV)** لأسامة. التفاصيل بـ `osama-cv/README.md`. |
 | `osama/` | النسخة المبنية من الموقع الشخصي، بتنعرض على `/online-job/osama/`، **لا تعدّلها بإيدك**. |
+| `playdesk/` | مشروع **PlayDesk** (نظام صالات البلايستيشن — monorepo بـ pnpm، مش منشور على Pages). التفاصيل بـ `playdesk/README.md`. |
 | `joudi/` | النسخة المبنية من صفحة جودي — بتنعرض على `/online-job/joudi/`، **لا تعدّلها بإيدك**. |
 
 ## النشر التلقائي
