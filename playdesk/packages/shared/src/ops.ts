@@ -1,0 +1,224 @@
+import { z } from 'zod';
+import { playModeSchema } from './schemas/devices';
+import { sessionModeSchema } from './schemas/sessions';
+import { paymentMethodSchema } from './schemas/billing';
+import { roleSchema } from './schemas/platform';
+import { billingRoundingSchema } from './schemas/tenant';
+import { idSchema, piastersSchema } from './schemas/common';
+
+/**
+ * مدخلات الـ Callable Functions، مشتركة بين الواجهة والـ Functions.
+ *
+ * كل عملية تقبل:
+ * - opId: معرّف فريد للعملية (UUID) يجعل إعادة الإرسال آمنة (Idempotency).
+ * - at: الطابع الزمني المحلي (ms) للعمليات التي حُفظت في طابور عدم الاتصال (القسم 12).
+ *   يقبله السيرفر فقط ضمن نافذة زمنية محددة، وإلا يستخدم وقت السيرفر.
+ */
+const opMeta = {
+  opId: z.string().min(8).max(64),
+  at: z
+    .number()
+    .int()
+    .positive()
+    .nullish()
+    .transform((v) => v ?? undefined),
+};
+
+/** أقصى عمر للعملية المؤجلة التي يُقبل طابعها المحلي. */
+export const MAX_QUEUED_OP_AGE_MS = 24 * 60 * 60 * 1000;
+/** هامش انحراف ساعة جهاز الكاشير المسموح به للمستقبل. */
+export const MAX_CLOCK_SKEW_MS = 2 * 60 * 1000;
+
+export const registerTenantInput = z.object({
+  tenantName: z.string().trim().min(2).max(80),
+  ownerName: z.string().trim().min(2).max(80),
+  phone: z.string().trim().min(6).max(20),
+  address: z.string().trim().max(200).nullish(),
+  deviceTypes: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(40),
+        rates: z.object({ single: piastersSchema, multi: piastersSchema }),
+        count: z.number().int().min(0).max(50),
+      }),
+    )
+    .min(1)
+    .max(10),
+});
+
+export const createStaffInput = z.object({
+  displayName: z.string().trim().min(2).max(80),
+  email: z.string().trim().email(),
+  password: z.string().min(6).max(100),
+  role: roleSchema.exclude(['super_admin', 'owner']),
+});
+
+export const openShiftInput = z.object({
+  ...opMeta,
+  openingCashPiasters: piastersSchema,
+});
+
+export const closeShiftInput = z.object({
+  ...opMeta,
+  shiftId: idSchema,
+  countedCashPiasters: piastersSchema,
+  notes: z.string().max(500).default(''),
+});
+
+export const startSessionInput = z
+  .object({
+    ...opMeta,
+    deviceId: idSchema,
+    shiftId: idSchema,
+    playMode: playModeSchema,
+    mode: sessionModeSchema,
+    plannedMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 60)
+      .nullable(),
+  })
+  .refine((v) => (v.mode === 'fixed') === (v.plannedMinutes !== null), {
+    message: 'plannedMinutes مطلوب في الوقت المحدد فقط',
+    path: ['plannedMinutes'],
+  });
+
+export const sessionRefInput = z.object({ ...opMeta, sessionId: idSchema });
+
+export const transferSessionInput = z.object({
+  ...opMeta,
+  sessionId: idSchema,
+  toDeviceId: idSchema,
+  playMode: playModeSchema,
+});
+
+export const extendSessionInput = z.object({
+  ...opMeta,
+  sessionId: idSchema,
+  addMinutes: z
+    .number()
+    .int()
+    .min(1)
+    .max(12 * 60),
+});
+
+export const cancelSessionInput = z.object({
+  ...opMeta,
+  sessionId: idSchema,
+  reason: z.string().trim().min(3).max(300),
+});
+
+export const addOrderInput = z.object({
+  ...opMeta,
+  sessionId: idSchema.nullable(),
+  items: z
+    .array(z.object({ itemId: idSchema, qty: z.number().int().min(1).max(100) }))
+    .min(1)
+    .max(50),
+});
+
+export const cancelOrderInput = z.object({
+  ...opMeta,
+  orderId: idSchema,
+  reason: z.string().trim().min(3).max(300),
+});
+
+export const payInput = z
+  .object({
+    ...opMeta,
+    shiftId: idSchema,
+    sessionId: idSchema.nullable(),
+    /** للطلبات المستقلة (بدون جهاز) */
+    orderIds: z.array(idSchema).max(50).default([]),
+    discountPiasters: piastersSchema.default(0),
+    paymentMethod: paymentMethodSchema,
+  })
+  .refine((v) => v.sessionId !== null || v.orderIds.length > 0, {
+    message: 'لا يوجد ما يُدفع',
+  });
+
+export const updateSettingsInput = z.object({
+  billingRounding: billingRoundingSchema,
+  minimumChargeMinutes: z.number().int().min(0).max(180),
+  businessDayStartHour: z.number().int().min(0).max(23),
+  warningBeforeEndMinutes: z.number().int().min(0).max(60),
+  receiptFooter: z.string().max(300),
+});
+
+export type RegisterTenantInput = z.infer<typeof registerTenantInput>;
+export type CreateStaffInput = z.infer<typeof createStaffInput>;
+export type OpenShiftInput = z.infer<typeof openShiftInput>;
+export type CloseShiftInput = z.input<typeof closeShiftInput>;
+export type StartSessionInput = z.infer<typeof startSessionInput>;
+export type SessionRefInput = z.infer<typeof sessionRefInput>;
+export type TransferSessionInput = z.infer<typeof transferSessionInput>;
+export type ExtendSessionInput = z.infer<typeof extendSessionInput>;
+export type CancelSessionInput = z.infer<typeof cancelSessionInput>;
+export type AddOrderInput = z.infer<typeof addOrderInput>;
+export type CancelOrderInput = z.infer<typeof cancelOrderInput>;
+export type PayInput = z.input<typeof payInput>;
+
+/** أسماء الـ Callables وأنواع مدخلاتها. */
+export interface CallableInputs {
+  registerTenant: RegisterTenantInput;
+  createStaff: CreateStaffInput;
+  openShift: OpenShiftInput;
+  closeShift: CloseShiftInput;
+  startSession: StartSessionInput;
+  pauseSession: SessionRefInput;
+  resumeSession: SessionRefInput;
+  transferSession: TransferSessionInput;
+  extendSession: ExtendSessionInput;
+  endSession: SessionRefInput;
+  cancelSession: CancelSessionInput;
+  addOrder: AddOrderInput;
+  cancelOrder: CancelOrderInput;
+  pay: PayInput;
+}
+
+export interface CallableOutputs {
+  registerTenant: { tenantId: string };
+  createStaff: { uid: string };
+  openShift: { shiftId: string };
+  closeShift: { expectedCashPiasters: number; differencePiasters: number };
+  startSession: { sessionId: string };
+  pauseSession: { ok: true };
+  resumeSession: { ok: true };
+  transferSession: { ok: true };
+  extendSession: { ok: true };
+  endSession: { timeChargePiasters: number };
+  cancelSession: { ok: true };
+  addOrder: { orderId: string; totalPiasters: number };
+  cancelOrder: { ok: true };
+  pay: { invoiceId: string; number: number; totalPiasters: number };
+}
+
+export type CallableName = keyof CallableInputs;
+
+/** العمليات التي يمكن تأجيلها في طابور عدم الاتصال. */
+export const QUEUEABLE_OPS = [
+  'startSession',
+  'pauseSession',
+  'resumeSession',
+  'transferSession',
+  'extendSession',
+  'endSession',
+  'addOrder',
+] as const satisfies ReadonlyArray<CallableName>;
+
+export type QueueableOp = (typeof QUEUEABLE_OPS)[number];
+
+export function isQueueable(name: CallableName): name is QueueableOp {
+  return (QUEUEABLE_OPS as ReadonlyArray<string>).includes(name);
+}
+
+/**
+ * يحدد الطابع الزمني المعتمد للعملية: الطابع المحلي إن كان ضمن النافذة المسموحة، وإلا وقت السيرفر.
+ */
+export function resolveOpTime(clientAt: number | undefined, serverNow: number): number {
+  if (clientAt === undefined) return serverNow;
+  if (clientAt > serverNow + MAX_CLOCK_SKEW_MS) return serverNow;
+  if (clientAt < serverNow - MAX_QUEUED_OP_AGE_MS) return serverNow;
+  return Math.min(clientAt, serverNow);
+}

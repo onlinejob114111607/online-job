@@ -22,4 +22,5 @@ export const paths = {
   auditLogs: (t: string) => `tenants/${t}/auditLogs`,
   agents: (t: string) => `tenants/${t}/agents`,
   deviceCommands: (t: string) => `tenants/${t}/deviceCommands`,
+  ops: (t: string) => `tenants/${t}/ops`,
 } as const;

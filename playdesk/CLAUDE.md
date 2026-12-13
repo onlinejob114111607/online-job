@@ -40,9 +40,9 @@
 |---|---|
 | الواجهة | React 18 + Vite + **TypeScript** + TailwindCSS، تطبيق **PWA** |
 | إدارة الحالة | Zustand + TanStack Query (أو مستمعات Firestore مباشرة) |
-| الباك إند | Firebase: Auth, Firestore, Cloud Functions (Node 20, TS), Hosting, Storage |
+| الباك إند | Firebase: Auth, Firestore, Cloud Functions (Node 22, TS), Hosting, Storage |
 | التحقق من البيانات | Zod (مشترك بين الواجهة والـ Functions) |
-| الوكيل المحلي | Node.js 20 + TypeScript + `firebase-admin` (يعمل على لابتوب الكاشير أو Raspberry Pi) |
+| الوكيل المحلي | Node.js 22 + TypeScript + `firebase-admin` (يعمل على لابتوب الكاشير أو Raspberry Pi) |
 | الهاردوير | Sonoff (Tasmota أو DIY Mode) / ESP32 + Relay (Arduino C++) |
 | الاختبارات | Vitest للمنطق، Firebase Emulator Suite لقواعد الأمان والـ Functions |
 
@@ -223,11 +223,12 @@ tenants/{t}/expenses/{expenseId}
 
 tenants/{t}/reservations/{resId}        # حجوزات VIP
   deviceId, customerName, customerPhone, startAt, endAt, status, depositPiasters
+  # status: "pending" | "confirmed" | "checked_in" | "completed" | "cancelled" | "no_show"
 
 tenants/{t}/customers/{customerId}      # نظام الولاء
   name, phone, points, totalSpentPiasters, visits
 
-tenants/{t}/counters/{name}             # invoiceNumber وغيرها
+tenants/{t}/counters/{name}             # invoiceNumber وغيرها — الحقل: value: number
 tenants/{t}/auditLogs/{logId}           # action, actorUid, targetPath, before, after, reason, at
 ```
 
@@ -243,6 +244,20 @@ tenants/{t}/deviceCommands/{cmdId}
   status: "pending" | "done" | "failed"
   createdAt, executedAt, error
 ```
+
+### 5.8 سجل العمليات (Idempotency) — أُضيف في المرحلة 1
+
+```
+tenants/{t}/ops/{opId}
+  name: string            # اسم الـ Callable
+  result: object          # النتيجة الأولى، تُعاد كما هي عند تكرار نفس opId
+  actorUid, clientAt: number | null, at: Timestamp, createdAt
+```
+
+- كل Callable يستقبل `opId` (UUID من الواجهة) و `at` اختياري (الطابع المحلي لعمليات طابور عدم الاتصال).
+- السيرفر يقبل `at` فقط إذا كان خلال آخر 24 ساعة ولا يسبق الآن بأكثر من دقيقتين، وإلا يستخدم وقت السيرفر. ويرفض أي عملية أقدم من آخر عملية على نفس الجلسة.
+- **"بانتظار الدفع"** ليست حالة مخزنة: الجلسة `ended` والجهاز ما زال `busy` و `currentSessionId` يشير إليها. الدفع يحرّر الجهاز.
+- إلغاء جلسة لا يلغي طلباتها: تُفصل (`sessionId = null`) وتبقى مفتوحة لتُدفع كطلبات مستقلة.
 
 ---
 
@@ -397,6 +412,7 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - تفعيل `persistentLocalCache` في Firestore بحيث تستمر الشاشة الرئيسية بالعمل وتُزامَن العمليات عند عودة النت.
 - العمليات التي تمر عبر Functions (بدء/إنهاء الجلسة): إن لم يتوفر اتصال تُكتب في **طابور محلي (IndexedDB)** مع الطابع الزمني المحلي وتُرسل عند عودة الاتصال، ويُعرض شريط "غير متصل — X عمليات بانتظار المزامنة".
 - الوكيل المحلي مسؤول عن الإطفاء في الموعد حتى بدون نت (القسم 9.3).
+- العمليات القابلة للتأجيل: بدء/إيقاف/استئناف/نقل/تمديد/إنهاء الجلسة وإضافة الطلبات. **الدفع وإغلاق الوردية يحتاجان اتصالًا** (رقم الفاتورة التسلسلي يصدر من السيرفر).
 
 ---
 
@@ -408,14 +424,14 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - [x] دالة التسعير + اختباراتها (القسم 6).
 
 ### المرحلة 1 — MVP (هدف التجربة في «مكانك»)
-- [ ] Auth + Custom Claims + تسجيل محل جديد (Onboarding: اسم المحل، الأجهزة، الأسعار).
-- [ ] لوحة الأجهزة + دورة الجلسة كاملة (بدء، إيقاف، استئناف، نقل، تمديد، إنهاء).
-- [ ] المنيو والطلبات وإضافتها للجلسة.
-- [ ] الدفع والفاتورة (أرقام تسلسلية).
-- [ ] فتح/إغلاق الوردية.
-- [ ] التقرير اليومي.
-- [ ] قواعد الأمان + اختباراتها.
-- [ ] PWA قابل للتثبيت.
+- [x] Auth + Custom Claims + تسجيل محل جديد (Onboarding: اسم المحل، الأجهزة، الأسعار).
+- [x] لوحة الأجهزة + دورة الجلسة كاملة (بدء، إيقاف، استئناف، نقل، تمديد، إنهاء).
+- [x] المنيو والطلبات وإضافتها للجلسة.
+- [x] الدفع والفاتورة (أرقام تسلسلية).
+- [x] فتح/إغلاق الوردية.
+- [x] التقرير اليومي.
+- [x] قواعد الأمان + اختباراتها.
+- [x] PWA قابل للتثبيت.
 
 ### المرحلة 2 — الاشتراكات والأدمن
 - [ ] الباقات وفرض الحدود.

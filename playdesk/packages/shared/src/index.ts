@@ -2,4 +2,8 @@ export * from './money';
 export * from './time';
 export * from './paths';
 export * from './pricing';
+export * from './plans';
+export * from './sessionMachine';
+export * from './ops';
+export * from './report';
 export * from './schemas';

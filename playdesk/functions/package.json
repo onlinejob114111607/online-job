@@ -5,11 +5,12 @@
   "type": "module",
   "main": "lib/index.js",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=lib/index.js --packages=external --alias:@playdesk/shared=../packages/shared/src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=lib/index.js --packages=external --alias:@playdesk/shared=../packages/shared/src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "cd .. && firebase emulators:exec --only auth,firestore --project demo-playdesk 'pnpm --filter @playdesk/functions exec vitest run'"
   },
   "dependencies": {
     "firebase-admin": "^13.0.2",
@@ -17,8 +18,11 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@playdesk/shared": "workspace:*",
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "@types/node": "^22.10.0",
     "esbuild": "^0.24.2",
-    "typescript": "~5.7.2"
+    "firebase": "^11.1.0",
+    "typescript": "~5.7.2",
+    "vitest": "^2.1.8"
   }
 }
