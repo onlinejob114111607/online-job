@@ -61,3 +61,34 @@ export function businessDayOf(
   if (hour < startHour) d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * يحوّل تاريخًا ووقتًا محليين في منطقة زمنية (مثل "2026-12-13" و "21:30" بتوقيت القاهرة)
+ * إلى طابع ms. يتعامل مع التوقيت الصيفي بحساب فرق المنطقة عند تلك اللحظة.
+ */
+export function zonedTimeToMs(
+  date: string,
+  time: string,
+  timeZone: string = DEFAULT_TIMEZONE,
+): number {
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const tm = /^(\d{1,2}):(\d{2})$/.exec(time);
+  if (!dm || !tm) throw new RangeError('صيغة التاريخ أو الوقت غير صحيحة');
+  const asUtc = Date.UTC(+dm[1]!, +dm[2]! - 1, +dm[3]!, +tm[1]!, +tm[2]!);
+  const offsetAt = (ms: number) => {
+    const p = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).formatToParts(new Date(ms));
+    const g = (t: Intl.DateTimeFormatPartTypes) => Number(p.find((x) => x.type === t)?.value);
+    return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute')) - ms;
+  };
+  let guess = asUtc - offsetAt(asUtc);
+  guess = asUtc - offsetAt(guess);
+  return guess;
+}

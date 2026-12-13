@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { playModeSchema } from './schemas/devices';
 import { sessionModeSchema } from './schemas/sessions';
 import { paymentMethodSchema } from './schemas/billing';
+import { stockUnitSchema } from './schemas/cafe';
 import { roleSchema } from './schemas/platform';
 import { billingRoundingSchema, subscriptionStatusSchema } from './schemas/tenant';
 import { billingPeriodSchema, transferMethodSchema } from './schemas/payments';
@@ -79,6 +80,8 @@ export const startSessionInput = z
       .min(1)
       .max(24 * 60)
       .nullable(),
+    /** بدء الجلسة من حجز VIP (Check-in) */
+    reservationId: idSchema.nullish().transform((v) => v ?? null),
   })
   .refine((v) => (v.mode === 'fixed') === (v.plannedMinutes !== null), {
     message: 'plannedMinutes مطلوب في الوقت المحدد فقط',
@@ -178,6 +181,76 @@ export const adminSetSubscriptionInput = z.object({
   currentPeriodEnd: z.number().int().positive().optional(),
 });
 
+// ---------- المرحلة 3: التشغيل المتقدم ----------
+
+export const saveStockItemInput = z.object({
+  ...opMeta,
+  /** فارغ = صنف جديد */
+  id: idSchema.nullish().transform((v) => v ?? null),
+  name: z.string().trim().min(1).max(60),
+  unit: stockUnitSchema,
+  lowStockThreshold: z.number().nonnegative().max(1_000_000),
+  costPiasters: piastersSchema,
+  /** الكمية الافتتاحية (للصنف الجديد فقط) */
+  initialQty: z.number().nonnegative().max(1_000_000).default(0),
+});
+
+export const adjustStockInput = z.object({
+  ...opMeta,
+  stockItemId: idSchema,
+  /** موجب = توريد، سالب = هالك/تسوية */
+  delta: z
+    .number()
+    .finite()
+    .refine((v) => v !== 0, 'الكمية لا يمكن أن تكون صفرًا'),
+  reason: z.string().trim().min(3).max(300),
+});
+
+export const saveReservationInput = z
+  .object({
+    ...opMeta,
+    id: idSchema.nullish().transform((v) => v ?? null),
+    deviceId: idSchema,
+    customerName: z.string().trim().min(2).max(80),
+    customerPhone: z.string().trim().min(6).max(20),
+    startAt: z.number().int().positive(),
+    endAt: z.number().int().positive(),
+    depositPiasters: piastersSchema.default(0),
+    note: z.string().trim().max(300).default(''),
+  })
+  .refine((v) => v.endAt > v.startAt, { message: 'نهاية الحجز قبل بدايته', path: ['endAt'] })
+  .refine((v) => v.endAt - v.startAt <= 24 * 60 * 60 * 1000, {
+    message: 'مدة الحجز أطول من 24 ساعة',
+    path: ['endAt'],
+  });
+
+export const setReservationStatusInput = z.object({
+  ...opMeta,
+  reservationId: idSchema,
+  status: z.enum(['confirmed', 'cancelled', 'no_show']),
+  reason: z.string().trim().max(300).nullish(),
+});
+
+export const addExpenseInput = z.object({
+  ...opMeta,
+  category: z.string().trim().min(1).max(40),
+  amountPiasters: piastersSchema.refine((v) => v > 0, 'المبلغ يجب أن يكون أكبر من صفر'),
+  note: z.string().trim().max(300).default(''),
+});
+
+export const deleteExpenseInput = z.object({
+  ...opMeta,
+  expenseId: idSchema,
+  reason: z.string().trim().min(3).max(300),
+});
+
+export type SaveStockItemInput = z.input<typeof saveStockItemInput>;
+export type AdjustStockInput = z.infer<typeof adjustStockInput>;
+export type SaveReservationInput = z.input<typeof saveReservationInput>;
+export type SetReservationStatusInput = z.infer<typeof setReservationStatusInput>;
+export type AddExpenseInput = z.input<typeof addExpenseInput>;
+export type DeleteExpenseInput = z.infer<typeof deleteExpenseInput>;
+
 export type CreateDeviceInput = z.infer<typeof createDeviceInput>;
 export type SubmitPaymentRequestInput = z.input<typeof submitPaymentRequestInput>;
 export type AdminReviewPaymentInput = z.infer<typeof adminReviewPaymentInput>;
@@ -187,7 +260,8 @@ export type RegisterTenantInput = z.infer<typeof registerTenantInput>;
 export type CreateStaffInput = z.infer<typeof createStaffInput>;
 export type OpenShiftInput = z.infer<typeof openShiftInput>;
 export type CloseShiftInput = z.input<typeof closeShiftInput>;
-export type StartSessionInput = z.infer<typeof startSessionInput>;
+export type StartSessionInput = z.input<typeof startSessionInput>;
+export type StartSessionParams = z.output<typeof startSessionInput>;
 export type SessionRefInput = z.infer<typeof sessionRefInput>;
 export type TransferSessionInput = z.infer<typeof transferSessionInput>;
 export type ExtendSessionInput = z.infer<typeof extendSessionInput>;
@@ -216,6 +290,12 @@ export interface CallableInputs {
   submitPaymentRequest: SubmitPaymentRequestInput;
   adminReviewPayment: AdminReviewPaymentInput;
   adminSetSubscription: AdminSetSubscriptionInput;
+  saveStockItem: SaveStockItemInput;
+  adjustStock: AdjustStockInput;
+  saveReservation: SaveReservationInput;
+  setReservationStatus: SetReservationStatusInput;
+  addExpense: AddExpenseInput;
+  deleteExpense: DeleteExpenseInput;
 }
 
 export interface CallableOutputs {
@@ -237,6 +317,12 @@ export interface CallableOutputs {
   submitPaymentRequest: { requestId: string };
   adminReviewPayment: { ok: true };
   adminSetSubscription: { ok: true };
+  saveStockItem: { stockItemId: string };
+  adjustStock: { qty: number };
+  saveReservation: { reservationId: string };
+  setReservationStatus: { ok: true };
+  addExpense: { expenseId: string };
+  deleteExpense: { ok: true };
 }
 
 export type CallableName = keyof CallableInputs;

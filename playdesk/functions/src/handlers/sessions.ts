@@ -21,11 +21,12 @@ import {
   type PlayMode,
   type Session,
   type SessionRefInput,
-  type StartSessionInput,
+  type StartSessionParams,
   type Timeline,
   type TransferSessionInput,
 } from '@playdesk/shared';
 import { db } from '../lib/admin';
+import { loadReservationForCheckIn } from './reservations';
 import type { Caller } from '../lib/caller';
 import { fail } from '../lib/errors';
 import {
@@ -67,7 +68,10 @@ function assertAvailable(device: Device): void {
   }
 }
 
-export function startSession(caller: Caller, input: StartSessionInput) {
+export function startSession(
+  caller: Caller,
+  input: Omit<StartSessionParams, 'reservationId'> & { reservationId?: string | null },
+) {
   return runOp(caller, 'startSession', input, async ({ tx, at }) => {
     const tenant = await getTenant(tx, caller.tenantId);
     assertCanOperate(tenant);
@@ -75,6 +79,9 @@ export function startSession(caller: Caller, input: StartSessionInput) {
     const { ref: deviceRef, device } = await loadDevice(tx, caller.tenantId, input.deviceId);
     assertAvailable(device);
     const ratePerHour = await rateFor(tx, caller.tenantId, device, input.playMode);
+    const reservation = input.reservationId
+      ? await loadReservationForCheckIn(tx, caller.tenantId, input.reservationId, input.deviceId)
+      : null;
 
     const timeline = startTimeline({
       at,
@@ -98,6 +105,7 @@ export function startSession(caller: Caller, input: StartSessionInput) {
       timeChargePiasters: 0,
       orderIds: [],
       customerId: null,
+      reservationId: input.reservationId ?? null,
       startedBy: caller.uid,
       endedBy: null,
       startedAt: Timestamp.fromMillis(at),
@@ -105,6 +113,7 @@ export function startSession(caller: Caller, input: StartSessionInput) {
       cancelReason: null,
     });
     tx.update(deviceRef, { status: 'busy', currentSessionId: sessionRef.id });
+    if (reservation) tx.update(reservation, { status: 'checked_in', sessionId: sessionRef.id });
     return { sessionId: sessionRef.id };
   });
 }

@@ -3,11 +3,13 @@ import { addDoc, collection, doc, orderBy, updateDoc, where } from 'firebase/fir
 import {
   menuCategorySchema,
   menuItemSchema,
+  stockItemSchema,
   paths,
   updateSettingsInput,
   userSchema,
   type BillingRounding,
   type Role,
+  type StockUnit,
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
@@ -316,6 +318,12 @@ function MenuSettings() {
     orderBy('sortOrder'),
   ]).data;
   const items = useCollection(paths.menuItems(tenantId), menuItemSchema).data;
+  const { can } = useTenant();
+  const stock = useCollection(
+    can('inventory') ? paths.stockItems(tenantId) : null,
+    stockItemSchema,
+    [orderBy('name')],
+  ).data;
   const [catName, setCatName] = useState('');
   const [itemName, setItemName] = useState('');
   const [itemPrice, setItemPrice] = useState<number | null>(null);
@@ -368,6 +376,9 @@ function MenuSettings() {
             price={i.pricePiasters}
             active={i.active}
             category={cats.find((c) => c.id === i.categoryId)?.name ?? ''}
+            stockItemId={i.stockItemId}
+            stockQty={i.stockQtyPerUnit}
+            stock={can('inventory') ? stock : null}
           />
         ))}
         <div className="grid grid-cols-2 gap-2 pt-3 sm:grid-cols-[1fr_120px_140px_auto]">
@@ -424,32 +435,86 @@ function ItemRow(p: {
   price: number;
   active: boolean;
   category: string;
+  stockItemId: string | null;
+  stockQty: number;
+  stock: ReadonlyArray<{ id: string; name: string; unit: StockUnit }> | null;
 }) {
   const [price, setPrice] = useState<number | null>(p.price);
+  const [stockId, setStockId] = useState(p.stockItemId ?? '');
+  const [stockQty, setStockQty] = useState(String(p.stockQty || 1));
   const ref = () => doc(firebase().db, `${paths.menuItems(p.tenantId)}/${p.id}`);
+  const unit = p.stock?.find((s) => s.id === stockId)?.unit;
+  const stockChanged =
+    (stockId || null) !== p.stockItemId || (!!stockId && Number(stockQty) !== p.stockQty);
   return (
-    <div
-      className={`grid grid-cols-[1fr_120px_auto_auto] items-center gap-2 border-b border-border py-1 ${p.active ? '' : 'opacity-50'}`}
-    >
-      <span>
-        {p.name} <span className="text-xs text-white/40">· {p.category}</span>
-      </span>
-      <MoneyInput value={price} onChange={setPrice} />
-      <Button
-        variant="ghost"
-        className="!min-h-9 !py-1 text-sm"
-        disabled={price === null || price === p.price}
-        onClick={() => void save(() => updateDoc(ref(), { pricePiasters: price ?? 0 }))}
-      >
-        {ar.common.save}
-      </Button>
-      <Button
-        variant="ghost"
-        className="!min-h-9 !py-1 text-sm"
-        onClick={() => void save(() => updateDoc(ref(), { active: !p.active }))}
-      >
-        {p.active ? ar.common.active : ar.common.inactive}
-      </Button>
+    <div className={`border-b border-border py-1 ${p.active ? '' : 'opacity-50'}`}>
+      <div className="grid grid-cols-[1fr_120px_auto_auto] items-center gap-2">
+        <span>
+          {p.name} <span className="text-xs text-white/40">· {p.category}</span>
+        </span>
+        <MoneyInput value={price} onChange={setPrice} />
+        <Button
+          variant="ghost"
+          className="!min-h-9 !py-1 text-sm"
+          disabled={price === null || price === p.price}
+          onClick={() => void save(() => updateDoc(ref(), { pricePiasters: price ?? 0 }))}
+        >
+          {ar.common.save}
+        </Button>
+        <Button
+          variant="ghost"
+          className="!min-h-9 !py-1 text-sm"
+          onClick={() => void save(() => updateDoc(ref(), { active: !p.active }))}
+        >
+          {p.active ? ar.common.active : ar.common.inactive}
+        </Button>
+      </div>
+      {p.stock && (
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/60">
+          <span>{ar.settings.stockLink}</span>
+          <select
+            className={`${inputClass} !w-40 !py-1`}
+            value={stockId}
+            onChange={(e) => setStockId(e.target.value)}
+          >
+            <option value="">{ar.settings.noStock}</option>
+            {p.stock.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          {stockId && (
+            <>
+              <input
+                className={`${inputClass} !w-20 !py-1`}
+                dir="ltr"
+                inputMode="decimal"
+                value={stockQty}
+                onChange={(e) => setStockQty(e.target.value)}
+              />
+              <span>
+                {unit ? ar.inventory.units[unit] : ''} {ar.settings.perUnit}
+              </span>
+            </>
+          )}
+          <Button
+            variant="ghost"
+            className="!min-h-8 !py-0.5 text-sm"
+            disabled={!stockChanged || (!!stockId && !(Number(stockQty) > 0))}
+            onClick={() =>
+              void save(() =>
+                updateDoc(ref(), {
+                  stockItemId: stockId || null,
+                  stockQtyPerUnit: stockId ? Number(stockQty) : 0,
+                }),
+              )
+            }
+          >
+            {ar.common.save}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -33,6 +33,8 @@ export const sessionSchema = z
     timeChargePiasters: piastersSchema,
     orderIds: z.array(idSchema),
     customerId: idSchema.nullable(),
+    /** المرحلة 3: الحجز الذي بدأت منه الجلسة */
+    reservationId: idSchema.nullable().default(null),
     startedBy: idSchema,
     endedBy: idSchema.nullable(),
     startedAt: timestampSchema,

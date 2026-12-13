@@ -13,6 +13,10 @@ import { Cafe } from './screens/Cafe';
 import { Report } from './screens/Report';
 import { Settings } from './screens/Settings';
 import { Subscription } from './screens/Subscription';
+import { Reservations } from './screens/Reservations';
+import { Inventory } from './screens/Inventory';
+import { Expenses } from './screens/Expenses';
+import { Audit } from './screens/Audit';
 import { useNav, type Screen } from './store/nav';
 
 export function App() {
@@ -59,8 +63,9 @@ function Shell() {
   const nav: Screen[] = [
     'devices',
     'cafe',
+    'reservations',
     'shift',
-    ...(isManagerial ? (['report', 'settings'] as const) : []),
+    ...(isManagerial ? (['inventory', 'expenses', 'report', 'audit', 'settings'] as const) : []),
     ...(isOwner ? (['subscription'] as const) : []),
   ];
 
@@ -69,7 +74,7 @@ function Shell() {
       <header className="sticky top-0 z-30 border-b border-border bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2">
           <div className="font-extrabold text-primary">{tenant.name}</div>
-          <nav className="hidden flex-1 gap-1 md:flex">
+          <nav className="hidden flex-1 gap-1 overflow-x-auto md:flex">
             {nav.map((s) => (
               <NavButton
                 key={s}
@@ -101,14 +106,18 @@ function Shell() {
         {screen === 'report' && isManagerial && <Report />}
         {screen === 'settings' && isManagerial && <Settings />}
         {screen === 'subscription' && isOwner && <Subscription />}
+        {screen === 'reservations' && <Reservations />}
+        {screen === 'inventory' && isManagerial && <Inventory />}
+        {screen === 'expenses' && isManagerial && <Expenses />}
+        {screen === 'audit' && isManagerial && <Audit />}
       </main>
       {/* شريط تنقل سفلي للموبايل */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-bg md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-border bg-bg md:hidden">
         {nav.map((s) => (
           <button
             key={s}
             onClick={() => setScreen(s)}
-            className={`flex-1 py-3 text-sm font-semibold ${screen === s ? 'text-primary' : 'text-white/50'}`}
+            className={`min-w-20 flex-1 shrink-0 whitespace-nowrap px-2 py-3 text-sm font-semibold ${screen === s ? 'text-primary' : 'text-white/50'}`}
           >
             {ar.nav[s]}
           </button>
@@ -130,7 +139,7 @@ function NavButton({
   return (
     <button
       onClick={onClick}
-      className={`rounded-xl px-4 py-2 font-semibold ${active ? 'bg-primary/15 text-primary' : 'text-white/60 hover:text-white'}`}
+      className={`whitespace-nowrap rounded-xl px-3 py-2 font-semibold ${active ? 'bg-primary/15 text-primary' : 'text-white/60 hover:text-white'}`}
     >
       {label}
     </button>

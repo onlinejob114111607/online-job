@@ -41,6 +41,7 @@ export function pay(caller: Caller, input: PayParams) {
     );
     const orderIds = new Set(input.orderIds);
     let sessionUpdate: { ref: DocumentReference; deviceRef: DocumentReference } | null = null;
+    let reservationRef: DocumentReference | null = null;
 
     if (input.sessionId) {
       const { ref, session } = await loadSession(tx, caller.tenantId, input.sessionId);
@@ -56,6 +57,9 @@ export function pay(caller: Caller, input: PayParams) {
       businessDay = session.businessDay;
       session.orderIds.forEach((id) => orderIds.add(id));
       sessionUpdate = { ref, deviceRef };
+      if (session.reservationId) {
+        reservationRef = db.doc(`${paths.reservations(caller.tenantId)}/${session.reservationId}`);
+      }
     }
 
     const orderRefs = [...orderIds].map((id) => db.doc(`${paths.orders(caller.tenantId)}/${id}`));
@@ -99,7 +103,10 @@ export function pay(caller: Caller, input: PayParams) {
       cashierUid: caller.uid,
     });
     tx.set(counterRef, { value: number });
-    for (const ref of billedRefs) tx.update(ref, { status: 'billed' });
+    for (const ref of billedRefs) {
+      tx.update(ref, { status: 'billed', invoiceId: invoiceRef.id, businessDay });
+    }
+    if (reservationRef) tx.update(reservationRef, { status: 'completed' });
     if (sessionUpdate) {
       tx.update(sessionUpdate.deviceRef, { status: 'available', currentSessionId: null });
     }

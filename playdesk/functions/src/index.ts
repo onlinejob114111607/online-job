@@ -1,9 +1,16 @@
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onDocumentUpdatedWithAuthContext } from 'firebase-functions/v2/firestore';
 import type { z } from 'zod';
 import {
   addOrderInput,
+  addExpenseInput,
+  adjustStockInput,
+  deleteExpenseInput,
+  saveReservationInput,
+  saveStockItemInput,
+  setReservationStatusInput,
   adminReviewPaymentInput,
   adminSetSubscriptionInput,
   createDeviceInput,
@@ -35,6 +42,9 @@ import * as S from './handlers/sessions';
 import { addOrder as addOrderH, cancelOrder as cancelOrderH } from './handlers/orders';
 import { pay as payH } from './handlers/billing';
 import * as Sub from './handlers/subscriptions';
+import * as Inv from './handlers/inventory';
+import * as Res from './handlers/reservations';
+import { auditPriceChange } from './handlers/audit';
 
 setGlobalOptions({ region: 'europe-west1', maxInstances: 20 });
 
@@ -119,4 +129,27 @@ export const updateSubscriptions = onSchedule(
     const changed = await Sub.updateAllSubscriptions();
     console.log(`subscriptions updated: ${changed}`);
   },
+);
+
+// ---------- المرحلة 3 ----------
+const MANAGERIAL: Roles = ['owner', 'manager'];
+export const saveStockItem = tenantCallable(saveStockItemInput, MANAGERIAL, Inv.saveStockItem);
+export const adjustStock = tenantCallable(adjustStockInput, MANAGERIAL, Inv.adjustStock);
+export const addExpense = tenantCallable(addExpenseInput, MANAGERIAL, Inv.addExpense);
+export const deleteExpense = tenantCallable(deleteExpenseInput, ['owner'], Inv.deleteExpense);
+export const saveReservation = tenantCallable(saveReservationInput, ALL, Res.saveReservation);
+export const setReservationStatus = tenantCallable(
+  setReservationStatusInput,
+  ALL,
+  Res.setReservationStatus,
+);
+
+/** سجل تدقيق لتغيير الأسعار (التعديل يتم مباشرة من الواجهة بقواعد الأمان). */
+export const auditRateChange = onDocumentUpdatedWithAuthContext(
+  'tenants/{tenantId}/deviceTypes/{typeId}',
+  (event) => auditPriceChange(event, 'deviceType.rates', (d) => d?.rates),
+);
+export const auditMenuPriceChange = onDocumentUpdatedWithAuthContext(
+  'tenants/{tenantId}/menuItems/{itemId}',
+  (event) => auditPriceChange(event, 'menuItem.price', (d) => d?.pricePiasters),
 );

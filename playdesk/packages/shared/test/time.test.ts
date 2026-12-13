@@ -34,3 +34,15 @@ describe('businessDayOf — يوم العمل', () => {
     expect(() => businessDayOf(0, 24)).toThrow();
   });
 });
+
+describe('zonedTimeToMs', () => {
+  it('القاهرة شتاءً UTC+2 وصيفًا UTC+3', async () => {
+    const { zonedTimeToMs } = await import('../src/time');
+    expect(new Date(zonedTimeToMs('2026-12-13', '21:30')).toISOString()).toBe(
+      '2026-12-13T19:30:00.000Z',
+    );
+    expect(new Date(zonedTimeToMs('2026-07-01', '01:00')).toISOString()).toBe(
+      '2026-06-30T22:00:00.000Z',
+    );
+  });
+});

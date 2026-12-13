@@ -276,6 +276,22 @@ tenants/{t}/paymentRequests/{id}
 - **إنشاء الأجهزة** يتم عبر Callable `createDevice` (وليس كتابة مباشرة) لفرض `maxDevices`؛ و `createStaff` يفرض `maxUsers`.
 - Function مجدولة يومية `updateSubscriptions` (00:10 بتوقيت القاهرة) تنقل الحالات trial/active → past_due → suspended.
 
+### 5.10 إضافات المرحلة 3 (المخزون، الحجوزات، التقارير)
+
+```
+orders.items[]   + stockItemId | null, stockQty, unitCostPiasters   # لقطة وقت الطلب للخصم/الاسترجاع وتكلفة البضاعة
+orders           + invoiceId | null, businessDay | null              # تُضبط عند الدفع (للتقارير)
+sessions         + reservationId | null                              # الجلسة بدأت من حجز VIP
+reservations     + note, sessionId | null
+```
+
+- كل كتابات `stockItems` و `expenses` و `reservations` عبر Callables:
+  `saveStockItem`، `adjustStock` (سبب + سجل تدقيق)، `addExpense`، `deleteExpense` (للمالك)، `saveReservation` (يمنع التداخل)، `setReservationStatus`.
+- `addOrder` يخصم المخزون (`FieldValue.increment`، يُسمح بالسالب حتى لا يتوقف البيع) و `cancelOrder` يسترجعه.
+- `startSession` يقبل `reservationId` (Check-in)، والدفع يحوّل الحجز إلى `completed` والعربون يُقترح كخصم.
+- تغيير أسعار الأجهزة والمنيو (كتابة مباشرة) يُسجَّل في `auditLogs` عبر Triggers `auditRateChange` و `auditMenuPriceChange`.
+- صافي الربح = الدخل − المصاريف − تكلفة البضاعة، يظهر للمالك فقط.
+
 ---
 
 ## 6. منطق الحساب (Pricing Engine) — `packages/shared/pricing.ts`
@@ -457,10 +473,10 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 - [x] صفحة هبوط تسويقية للنظام.
 
 ### المرحلة 3 — التشغيل المتقدم
-- [ ] المخزون والخصم التلقائي + تنبيه النقص.
-- [ ] حجوزات VIP.
-- [ ] المصاريف + التقارير الكاملة.
-- [ ] سجل التدقيق (auditLogs).
+- [x] المخزون والخصم التلقائي + تنبيه النقص.
+- [x] حجوزات VIP.
+- [x] المصاريف + التقارير الكاملة.
+- [x] سجل التدقيق (auditLogs).
 
 ### المرحلة 4 — التحكم الذكي
 - [ ] `deviceCommands` + منطق الإرسال عند البدء/الإنهاء/التحذير.

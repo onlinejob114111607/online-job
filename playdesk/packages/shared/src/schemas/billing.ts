@@ -67,6 +67,9 @@ export const reservationSchema = z
     endAt: timestampSchema,
     status: reservationStatusSchema,
     depositPiasters: piastersSchema,
+    /** المرحلة 3 */
+    note: z.string().default(''),
+    sessionId: idSchema.nullable().default(null),
   })
   .refine((r) => toMs(r.endAt) > toMs(r.startAt), {
     message: 'نهاية الحجز يجب أن تكون بعد بدايته',

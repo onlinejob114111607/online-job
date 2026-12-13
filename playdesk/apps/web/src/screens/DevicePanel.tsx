@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { where } from 'firebase/firestore';
 import {
   calculateTimeCharge,
@@ -6,6 +6,7 @@ import {
   formatDuration,
   orderSchema,
   paths,
+  reservationSchema,
   type Device,
   type PaymentMethod,
   type PlayMode,
@@ -14,7 +15,7 @@ import {
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { useCollection, type WithId } from '../lib/firestore';
+import { useCollection, useDoc, type WithId } from '../lib/firestore';
 import { money } from '../lib/format';
 import { run } from '../lib/run';
 import {
@@ -432,9 +433,16 @@ function Checkout({
   session: WithId<Session>;
   onPaid: (r: ReceiptData) => void;
 }) {
-  const { shift } = useTenant();
+  const { shift, tenantId } = useTenant();
   const orders = useSessionOrders(session.id);
   const [discount, setDiscount] = useState<number | null>(0);
+  // عربون حجز VIP يُقترح كخصم مرة واحدة
+  const reservation = useDoc(
+    session.reservationId ? `${paths.reservations(tenantId)}/${session.reservationId}` : null,
+    reservationSchema,
+  ).data;
+  const depositApplied = useRef(false);
+  const deposit = reservation?.depositPiasters ?? 0;
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [confirm, setConfirm] = useState(false);
   const [cancel, setCancel] = useState(false);
@@ -443,6 +451,12 @@ function Checkout({
   const subtotal = session.timeChargePiasters + ordersTotal;
   const total = subtotal - (discount ?? 0);
   const valid = discount !== null && discount <= subtotal && !!shift;
+  useEffect(() => {
+    if (deposit > 0 && !depositApplied.current) {
+      depositApplied.current = true;
+      setDiscount(Math.min(deposit, subtotal));
+    }
+  }, [deposit, subtotal]);
 
   return (
     <div className="space-y-4">
@@ -465,6 +479,11 @@ function Checkout({
       </div>
       <Field label={ar.checkout.discount}>
         <MoneyInput value={discount} onChange={setDiscount} />
+        {deposit > 0 && (
+          <div className="mt-1 text-sm text-reserved">
+            {ar.reservations.depositHint(money(deposit))}
+          </div>
+        )}
       </Field>
       <Field label={ar.checkout.method}>
         <Segmented

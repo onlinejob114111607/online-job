@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, piastersSchema, timestampSchema } from './common';
+import { businessDaySchema, idSchema, piastersSchema, timestampSchema } from './common';
 
 export const menuCategorySchema = z.object({
   name: z.string().min(1),
@@ -30,6 +30,12 @@ export const orderLineSchema = z.object({
   name: z.string().min(1),
   qty: z.number().int().positive(),
   unitPricePiasters: piastersSchema,
+  /** المرحلة 3: لقطة من ربط المخزون وقت الطلب (للخصم والاسترجاع وتكلفة البضاعة) */
+  stockItemId: idSchema.nullable().default(null),
+  /** الكمية المخصومة من المخزون لكل وحدة */
+  stockQty: z.number().nonnegative().default(0),
+  /** تكلفة الوحدة بالقرش وقت الطلب */
+  unitCostPiasters: piastersSchema.default(0),
 });
 
 export const orderStatusSchema = z.enum(['open', 'billed', 'cancelled']);
@@ -42,6 +48,9 @@ export const orderSchema = z
     status: orderStatusSchema,
     createdBy: idSchema,
     createdAt: timestampSchema,
+    /** المرحلة 3: تُضبط عند الدفع للتقارير */
+    invoiceId: idSchema.nullable().default(null),
+    businessDay: businessDaySchema.nullable().default(null),
   })
   .refine((o) => o.totalPiasters === orderTotal(o.items), {
     message: 'إجمالي الطلب لا يطابق مجموع الأصناف',
