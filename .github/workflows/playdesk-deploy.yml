@@ -1,0 +1,69 @@
+# PlayDesk: نشر يدوي على Firebase (Actions ← PlayDesk Deploy ← Run workflow)
+# المطلوب في إعدادات الريبو (Settings ← Secrets and variables ← Actions):
+#   Secrets:   FIREBASE_SERVICE_ACCOUNT  (JSON لحساب خدمة بصلاحية Firebase Admin)
+#              PLAYDESK_FUNCTIONS_ENV    (اختياري: محتوى functions/.env لـ Paymob)
+#   Variables: FIREBASE_PROJECT_ID, VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN,
+#              VITE_FIREBASE_STORAGE_BUCKET, VITE_FIREBASE_APP_ID,
+#              VITE_PAY_INSTAPAY, VITE_PAY_VODAFONE_CASH, VITE_PAYMOB_ENABLED (اختيارية)
+name: PlayDesk Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "ما يُنشر (اتركه فارغًا لنشر الكل)، مثل: hosting,functions,firestore,storage"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playdesk-deploy
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: playdesk
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      VITE_PAY_INSTAPAY: ${{ vars.VITE_PAY_INSTAPAY }}
+      VITE_PAY_VODAFONE_CASH: ${{ vars.VITE_PAY_VODAFONE_CASH }}
+      VITE_PAYMOB_ENABLED: ${{ vars.VITE_PAYMOB_ENABLED }}
+      VITE_USE_EMULATORS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: functions/.env (Paymob)
+        env:
+          FUNCTIONS_ENV: ${{ secrets.PLAYDESK_FUNCTIONS_ENV }}
+        run: |
+          if [ -n "$FUNCTIONS_ENV" ]; then printf '%s\n' "$FUNCTIONS_ENV" > functions/.env; fi
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Deploy
+        env:
+          ONLY: ${{ inputs.only }}
+          PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          ARGS="--project $PROJECT --non-interactive --force"
+          if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
+          npx firebase deploy $ARGS

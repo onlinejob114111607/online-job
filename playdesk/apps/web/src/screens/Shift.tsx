@@ -8,6 +8,7 @@ import {
   type PaymentMethod,
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
+import { BranchSwitcher } from '../components/Branches';
 import { useTenant } from '../store/tenant';
 import { useAuth } from '../store/auth';
 import { useCollection } from '../lib/firestore';
@@ -28,6 +29,7 @@ export function OpenShift() {
           <h1 className="text-2xl font-extrabold text-primary">{tenant.name}</h1>
           <p className="text-white/50">{ar.shift.openTitle}</p>
         </div>
+        <BranchSwitcher />
         <Field label={ar.shift.openingCash}>
           <MoneyInput value={cash} onChange={setCash} />
         </Field>

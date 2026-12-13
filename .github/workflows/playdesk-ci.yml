@@ -1,0 +1,68 @@
+# PlayDesk: فحص تلقائي (lint + أنواع + اختبارات + بناء) لأي تعديل داخل playdesk/
+name: PlayDesk CI
+
+on:
+  push:
+    paths: ["playdesk/**", ".github/workflows/playdesk-ci.yml"]
+  pull_request:
+    paths: ["playdesk/**", ".github/workflows/playdesk-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playdesk-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: playdesk
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: pnpm
+        run: corepack enable && pnpm --version
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('playdesk/pnpm-lock.yaml') }}
+
+      # محاكيات Firebase تحتاج Java
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit tests (shared + agent)
+        run: |
+          pnpm --filter @playdesk/shared test
+          pnpm --filter @playdesk/agent test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Functions + security rules (Firebase emulators)
+        run: pnpm --filter @playdesk/functions test
