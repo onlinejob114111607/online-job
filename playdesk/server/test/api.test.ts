@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handle } from '../src/index';
+import { handle, isPublicKey } from '../src/index';
 import { op, setupTenant, user } from './helpers';
 
 const call = (body: unknown, who: ReturnType<typeof user> | null = null, path = '/api') =>
@@ -79,5 +79,17 @@ describe('موجّه الـ API (Edge Function)', () => {
   it('CORS: طلب OPTIONS', async () => {
     const res = await handle(new Request('http://localhost/api', { method: 'OPTIONS' }));
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
+  });
+
+  it('المفتاح العام (الجديد sb_publishable أو anon القديم) = زائر، وتوكن المستخدم ليس كذلك', () => {
+    const jwt = (claims: object) =>
+      `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
+    expect(isPublicKey('')).toBe(true);
+    expect(isPublicKey('sb_publishable_abc123')).toBe(true);
+    expect(isPublicKey(jwt({ role: 'anon', iss: 'supabase' }))).toBe(true);
+    expect(isPublicKey(jwt({ role: 'authenticated', sub: 'u1' }))).toBe(false);
+    expect(isPublicKey(jwt({ role: 'anon', sub: 'u1' }))).toBe(false);
+    expect(isPublicKey('sb_secret_abc')).toBe(false);
+    expect(isPublicKey('garbage')).toBe(false);
   });
 });

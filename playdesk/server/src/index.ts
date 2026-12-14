@@ -162,9 +162,29 @@ function timingSafeEqualStr(a: string, b: string): boolean {
 async function authenticate(req: Request): Promise<AuthUser | null> {
   const header = req.headers.get('authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  // مفتاح anon نفسه JWT بدون مستخدم: نعامله كزائر
-  if (!token || token === env('SUPABASE_ANON_KEY')) return null;
+  if (isPublicKey(token)) return null;
   return verifyAccessToken(token);
+}
+
+/**
+ * مفتاح المشروع العام بدل توكن مستخدم = زائر: المفتاح الجديد (sb_publishable_…)
+ * أو مفتاح anon القديم (JWT دوره anon). أي توكن آخر يُتحقق منه عند Supabase Auth.
+ */
+export function isPublicKey(token: string): boolean {
+  if (!token || token.startsWith('sb_publishable_') || token === env('SUPABASE_ANON_KEY'))
+    return true;
+  const payload = token.split('.')[1];
+  if (!payload) return false;
+  try {
+    const b64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, '='))) as {
+      role?: unknown;
+      sub?: unknown;
+    };
+    return claims.role === 'anon' && !claims.sub;
+  } catch {
+    return false;
+  }
 }
 
 /**
