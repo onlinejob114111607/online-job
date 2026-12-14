@@ -74,7 +74,7 @@ jobs:
           PASS=$(jq -rn --arg p "$SUPABASE_DB_PASSWORD" '$p|@uri')
           echo "::add-mask::$PASS"
           echo "pooler: $HOST"
-          supabase db push --db-url "postgresql://$DB_USER:$PASS@$HOST:5432/postgres"
+          supabase db push --remote="postgresql://$DB_USER:$PASS@$HOST:5432/postgres" --yes
 
       - name: Edge Function secrets
         if: inputs.functions
@@ -84,13 +84,13 @@ jobs:
           if [ -n "$SERVER_ENV" ]; then
             umask 077
             printf '%s\n' "$SERVER_ENV" > "$RUNNER_TEMP/server.env"
-            supabase secrets set --project-ref "$PROJECT_REF" --env-file "$RUNNER_TEMP/server.env"
+            supabase secrets set --remote="$PROJECT_REF" --env-file "$RUNNER_TEMP/server.env" --yes
             rm -f "$RUNNER_TEMP/server.env"
           fi
 
       - name: Deploy Edge Function
         if: inputs.functions
-        run: supabase functions deploy api --project-ref "$PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy api --remote="$PROJECT_REF" --no-verify-jwt --use-api --yes
 
       - uses: actions/upload-artifact@v5
         with:
