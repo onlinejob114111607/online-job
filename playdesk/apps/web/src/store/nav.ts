@@ -14,7 +14,17 @@ export type Screen =
   | 'customers'
   | 'owner';
 
-export const useNav = create<{ screen: Screen; go: (s: Screen) => void }>((set) => ({
+export type SettingsTab = 'general' | 'devices' | 'menu' | 'staff' | 'smart' | 'branches';
+
+interface NavState {
+  screen: Screen;
+  /** تبويب الإعدادات المطلوب فتحه (للانتقال المباشر من شاشة أخرى). */
+  settingsTab: SettingsTab | null;
+  go: (s: Screen, settingsTab?: SettingsTab) => void;
+}
+
+export const useNav = create<NavState>((set) => ({
   screen: 'devices',
-  go: (screen) => set({ screen }),
+  settingsTab: null,
+  go: (screen, settingsTab) => set({ screen, settingsTab: settingsTab ?? null }),
 }));

@@ -15,6 +15,7 @@ import {
   Spinner,
   Stat,
   TextInput,
+  EmptyState,
 } from '../components/ui';
 
 export function Expenses() {
@@ -107,7 +108,7 @@ export function Expenses() {
       {expenses.loading ? (
         <Spinner />
       ) : expenses.data.length === 0 ? (
-        <Card className="text-white/50">{ar.expenses.empty}</Card>
+        <EmptyState text={ar.expenses.empty} />
       ) : (
         <Card>
           {expenses.data.map((e) => (

@@ -29,6 +29,19 @@ button {
   min-height: 44px;
 }
 
+/* تمرير أفقي بدون شريط ظاهر */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* مسافة آمنة أسفل الشاشة (آيفون) */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 /* المؤقتات بأرقام أحادية العرض */
 .timer {
   font-family: var(--font-mono);

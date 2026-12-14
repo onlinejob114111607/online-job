@@ -4,7 +4,8 @@ import { ar } from '../i18n/ar';
 import { orderBy, paths, useCollection } from '../lib/db';
 import { money } from '../lib/format';
 import { useTenant } from '../store/tenant';
-import { Button } from './ui';
+import { useNav } from '../store/nav';
+import { Button, EmptyState } from './ui';
 
 export type Cart = Record<string, number>; // itemId → qty
 
@@ -18,7 +19,8 @@ export function OrderPicker({
   onSubmit: (items: { itemId: string; qty: number }[]) => Promise<boolean>;
   extra?: React.ReactNode;
 }) {
-  const { tenantId } = useTenant();
+  const { tenantId, isManagerial } = useTenant();
+  const go = useNav((s) => s.go);
   const cats = useCollection(paths.menuCategories(tenantId), menuCategorySchema, [
     orderBy('sortOrder'),
   ]);
@@ -36,7 +38,15 @@ export function OrderPicker({
     setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + d) }));
 
   if (!items.loading && active.length === 0)
-    return <p className="text-white/50">{ar.cafe.noItems}</p>;
+    return isManagerial ? (
+      <EmptyState
+        text={ar.cafe.noItems}
+        action={ar.cafe.addItems}
+        onAction={() => go('settings', 'menu')}
+      />
+    ) : (
+      <EmptyState text={`${ar.cafe.noItems} ${ar.cafe.askManager}`} />
+    );
 
   return (
     <div className="space-y-4">

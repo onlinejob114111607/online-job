@@ -16,7 +16,7 @@ import { useTenant } from '../store/tenant';
 import { limit, orderBy, paths, useCollection, where } from '../lib/db';
 import { dateTime, money } from '../lib/format';
 import { useStaffNames } from '../lib/useStaff';
-import { Card, Field, Segmented, Spinner, Stat, TextInput } from '../components/ui';
+import { Card, Field, Segmented, Spinner, DateInput, Stat } from '../components/ui';
 
 type Kind = 'day' | 'week' | 'month';
 
@@ -61,9 +61,9 @@ export function Report() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-2xl font-extrabold">{ar.report.title}</h1>
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
           {full && (
-            <div className="w-64">
+            <div className="w-full sm:w-64">
               <Segmented
                 value={kind}
                 onChange={setKind}
@@ -74,14 +74,11 @@ export function Report() {
               />
             </div>
           )}
-          <Field label={ar.report.day}>
-            <TextInput
-              type="date"
-              dir="ltr"
-              value={day}
-              onChange={(e) => e.target.value && setDay(e.target.value)}
-            />
-          </Field>
+          <div className="w-full sm:w-56">
+            <Field label={ar.report.day}>
+              <DateInput value={day} onChange={(v) => v && setDay(v)} />
+            </Field>
+          </div>
         </div>
       </div>
       {from !== to && (
@@ -95,7 +92,7 @@ export function Report() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label={ar.report.total} value={money(r.totalPiasters)} accent />
+            <Stat label={ar.report.total} value={money(r.totalPiasters)} hero />
             <Stat label={ar.report.time} value={money(r.timePiasters)} />
             <Stat label={ar.report.cafe} value={money(r.ordersPiasters)} />
             <Stat label={ar.report.discounts} value={money(r.discountPiasters)} />
@@ -105,7 +102,7 @@ export function Report() {
             {full && <Stat label={ar.report.expenses} value={money(r.expensesPiasters)} />}
             {full && isOwner && <Stat label={ar.report.cogs} value={money(r.cogsPiasters)} />}
             {full && isOwner && (
-              <Stat label={ar.report.netProfit} value={money(r.netProfitPiasters)} accent />
+              <Stat label={ar.report.netProfit} value={money(r.netProfitPiasters)} hero />
             )}
           </div>
           {r.invoiceCount === 0 && <p className="text-white/50">{ar.report.empty}</p>}

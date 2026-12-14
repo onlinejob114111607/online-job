@@ -15,6 +15,7 @@ import {
   Segmented,
   Spinner,
   TextInput,
+  EmptyState,
 } from '../components/ui';
 
 export function Inventory() {
@@ -49,7 +50,11 @@ function InventoryInner() {
       {stock.loading ? (
         <Spinner />
       ) : stock.data.length === 0 ? (
-        <Card className="text-white/50">{ar.inventory.empty}</Card>
+        <EmptyState
+          text={ar.inventory.empty}
+          action={ar.inventory.add}
+          onAction={() => setEditing('new')}
+        />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {stock.data.map((s) => (

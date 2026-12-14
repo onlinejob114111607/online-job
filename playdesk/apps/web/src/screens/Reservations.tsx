@@ -24,6 +24,8 @@ import {
   Spinner,
   TextInput,
   inputClass,
+  DateInput,
+  EmptyState,
 } from '../components/ui';
 
 export function Reservations() {
@@ -97,22 +99,23 @@ function ReservationsInner() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-2xl font-extrabold">{ar.reservations.title}</h1>
-        <div className="flex items-end gap-2">
-          <Field label={ar.reservations.date}>
-            <TextInput
-              type="date"
-              dir="ltr"
-              value={day}
-              onChange={(e) => e.target.value && setDay(e.target.value)}
-            />
-          </Field>
+        <div className="flex w-full items-end gap-2 sm:w-auto">
+          <div className="flex-1 sm:w-56">
+            <Field label={ar.reservations.date}>
+              <DateInput value={day} onChange={(v) => v && setDay(v)} />
+            </Field>
+          </div>
           <Button onClick={() => setEditing('new')}>{ar.reservations.add}</Button>
         </div>
       </div>
       {list.loading ? (
         <Spinner />
       ) : list.data.length === 0 ? (
-        <Card className="text-white/50">{ar.reservations.empty}</Card>
+        <EmptyState
+          text={ar.reservations.empty}
+          action={ar.reservations.add}
+          onAction={() => setEditing('new')}
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {Object.entries(byDevice).map(([deviceId, rs]) => (
@@ -296,25 +299,17 @@ function ReservationForm({
             />
           </Field>
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          <Field label={ar.reservations.date}>
-            <TextInput
-              type="date"
-              dir="ltr"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </Field>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="col-span-2 sm:col-span-1">
+            <Field label={ar.reservations.date}>
+              <DateInput value={date} onChange={(v) => setDate(v)} />
+            </Field>
+          </div>
           <Field label={ar.reservations.from}>
-            <TextInput
-              type="time"
-              dir="ltr"
-              value={fromT}
-              onChange={(e) => setFromT(e.target.value)}
-            />
+            <DateInput type="time" value={fromT} onChange={(v) => setFromT(v)} />
           </Field>
           <Field label={ar.reservations.to}>
-            <TextInput type="time" dir="ltr" value={toT} onChange={(e) => setToT(e.target.value)} />
+            <DateInput type="time" value={toT} onChange={(v) => setToT(v)} />
           </Field>
         </div>
         <Field label={ar.reservations.deposit}>

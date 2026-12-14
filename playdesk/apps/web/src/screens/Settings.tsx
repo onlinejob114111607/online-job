@@ -13,6 +13,7 @@ import { ar } from '../i18n/ar';
 import { SmartControl } from './SmartControl';
 import { BranchesSettings } from '../components/Branches';
 import { useTenant } from '../store/tenant';
+import { useNav, type SettingsTab } from '../store/nav';
 import { insertRow, orderBy, paths, updateRow, useCollection, where } from '../lib/db';
 
 import { callNow } from '../lib/api';
@@ -27,7 +28,7 @@ import {
   inputClass,
 } from '../components/ui';
 
-type Tab = 'general' | 'devices' | 'menu' | 'staff' | 'smart' | 'branches';
+type Tab = SettingsTab;
 
 async function save(fn: () => Promise<unknown>) {
   try {
@@ -43,7 +44,8 @@ async function save(fn: () => Promise<unknown>) {
 
 export function Settings() {
   const { isOwner, can } = useTenant();
-  const [tab, setTab] = useState<Tab>('general');
+  const requested = useNav((s) => s.settingsTab);
+  const [tab, setTab] = useState<Tab>(requested ?? 'general');
   const tabs = (['general', 'devices', 'menu', 'staff', 'smart', 'branches'] as const).filter(
     (t) =>
       (isOwner || (t !== 'general' && t !== 'staff' && t !== 'branches')) &&

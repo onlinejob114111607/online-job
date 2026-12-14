@@ -4,7 +4,7 @@ import { useTenant } from '../store/tenant';
 import { limit, orderBy, paths, useCollection } from '../lib/db';
 import { dateTime } from '../lib/format';
 import { useStaffNames } from '../lib/useStaff';
-import { Card, Spinner } from '../components/ui';
+import { Card, EmptyState, Spinner } from '../components/ui';
 
 /** آخر 200 عملية حساسة (إلغاءات، خصومات، تعديلات أسعار ومخزون). */
 export function Audit() {
@@ -21,7 +21,7 @@ export function Audit() {
       {logs.loading ? (
         <Spinner />
       ) : logs.data.length === 0 ? (
-        <Card className="text-white/50">{ar.audit.empty}</Card>
+        <EmptyState text={ar.audit.empty} />
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full text-right text-sm">
