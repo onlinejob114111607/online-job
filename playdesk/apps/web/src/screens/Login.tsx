@@ -8,8 +8,10 @@ function authMessage(code: string): string {
   if (code.includes('already') || code === 'email_exists') return ar.auth.emailInUse;
   if (code.includes('weak_password')) return ar.auth.weakPassword;
   if (code === 'email_not_confirmed') return ar.auth.confirmEmail;
-  if (code.includes('invalid')) return ar.auth.invalid;
-  return ar.errors.generic;
+  if (code.includes('invalid_credentials')) return ar.auth.invalid;
+  if (/fetch|network/i.test(code)) return ar.errors.network;
+  // رمز الخطأ يظهر بين قوسين لتسهيل التشخيص
+  return `${ar.errors.generic} (${code})`;
 }
 
 export function Login() {

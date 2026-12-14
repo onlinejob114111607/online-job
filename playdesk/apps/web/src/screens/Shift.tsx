@@ -106,7 +106,22 @@ export function CloseShift() {
         <p className="rounded-xl bg-reserved/15 p-3 text-reserved">{ar.shift.runningWarning}</p>
       )}
       <Card className="space-y-4">
-        <Stat label={ar.shift.expected} value={money(expected)} accent />
+        <div className="rounded-2xl border border-primary/40 bg-primary/5 p-4">
+          <div className="space-y-1 text-sm text-white/60">
+            <div className="flex justify-between">
+              <span>{ar.shift.openingLine}</span>
+              <span>{money(shift.openingCashPiasters)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>+ {ar.shift.cashSales}</span>
+              <span>{money(byMethod.cash)}</span>
+            </div>
+          </div>
+          <div className="mt-2 flex items-baseline justify-between border-t border-border pt-2">
+            <span className="font-bold">{ar.shift.expected}</span>
+            <span className="text-3xl font-extrabold text-primary">{money(expected)}</span>
+          </div>
+        </div>
         <Field label={ar.shift.counted}>
           <MoneyInput value={counted} onChange={setCounted} />
         </Field>

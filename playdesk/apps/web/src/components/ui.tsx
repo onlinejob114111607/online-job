@@ -1,6 +1,6 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { ar } from '../i18n/ar';
-import { parsePounds, poundsText } from '../lib/format';
+import { dayParts, parsePounds, poundsText, timeParts } from '../lib/format';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
 
@@ -101,13 +101,13 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`flex-1 rounded-xl border px-3 py-2 font-semibold transition ${
+          className={`flex-1 shrink-0 whitespace-nowrap rounded-xl border px-3 py-2 font-semibold transition ${
             value === o.value
               ? 'border-primary bg-primary/15 text-primary'
               : 'border-border bg-white/5 text-white/70'
@@ -254,11 +254,119 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
   );
 }
 
-export function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+export function Stat({
+  label,
+  value,
+  accent,
+  hero,
+  className = '',
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+  /** كرت رئيسي أكبر (يأخذ عرض صفّين في الشبكة). */
+  hero?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="rounded-2xl border border-border bg-surface p-4">
-      <div className="text-sm text-white/50">{label}</div>
-      <div className={`mt-1 text-2xl font-extrabold ${accent ? 'text-primary' : ''}`}>{value}</div>
+    <div
+      className={`rounded-2xl border bg-surface ${
+        hero ? 'col-span-2 border-primary/40 bg-primary/5 p-5' : 'border-border p-3 sm:p-4'
+      } ${className}`}
+    >
+      <div className={`${hero ? 'text-base' : 'text-xs sm:text-sm'} text-white/50`}>{label}</div>
+      <div
+        className={`mt-1 font-extrabold ${hero ? 'text-4xl' : 'text-xl sm:text-2xl'} ${
+          accent || hero ? 'text-primary' : ''
+        }`}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+/** حالة فارغة مع زر إجراء اختياري. */
+export function EmptyState({
+  text,
+  action,
+  onAction,
+}: {
+  text: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-border p-8 text-center">
+      <p className="text-white/50">{text}</p>
+      {action && onAction && <Button onClick={onAction}>+ {action}</Button>}
+    </div>
+  );
+}
+
+/**
+ * حقل تاريخ/وقت: يعرض القيمة بصيغة واضحة (التاريخ LTR) ويفتح منتقي النظام عند الضغط.
+ * يتجنّب انقلاب ترتيب أرقام التاريخ في حقول المتصفح داخل صفحات RTL.
+ */
+export function DateInput({
+  type = 'date',
+  value,
+  onChange,
+  className = '',
+}: {
+  type?: 'date' | 'time';
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+}) {
+  let shown: ReactNode = <span className="text-white/40">{ar.common.pickDate}</span>;
+  if (type === 'date') {
+    const p = dayParts(value);
+    if (p)
+      shown = (
+        <>
+          <span className="text-white/50">{p.weekday}</span>{' '}
+          <bdi dir="ltr" className="font-semibold">
+            {p.date}
+          </bdi>
+        </>
+      );
+  } else {
+    const p = timeParts(value);
+    if (p)
+      shown = (
+        <>
+          <bdi dir="ltr" className="font-semibold">
+            {p.time}
+          </bdi>{' '}
+          <span className="text-white/50">{p.pm ? ar.common.pm : ar.common.am}</span>
+        </>
+      );
+  }
+  return (
+    <div className={`relative ${className}`}>
+      <div
+        className={`${inputClass} pointer-events-none flex items-center justify-between gap-2 whitespace-nowrap`}
+      >
+        <span className="truncate">{shown}</span>
+        <span className="text-white/40" aria-hidden>
+          ▾
+        </span>
+      </div>
+      <input
+        type={type}
+        value={value}
+        aria-label={ar.common.pickDate}
+        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        onClick={(e) => {
+          try {
+            e.currentTarget.showPicker();
+          } catch {
+            // متصفحات قديمة: الضغط على الحقل يفتح المنتقي مباشرة
+          }
+        }}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </div>
   );
 }
