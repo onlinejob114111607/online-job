@@ -361,7 +361,7 @@ export type SwitchBranchInput = z.infer<typeof switchBranchInput>;
 export type CreatePaymobCheckoutInput = z.infer<typeof createPaymobCheckoutInput>;
 export type RemoveAgentInput = z.infer<typeof removeAgentInput>;
 
-export type SetDeviceControllerInput = z.infer<typeof setDeviceControllerInput>;
+export type SetDeviceControllerInput = z.input<typeof setDeviceControllerInput>;
 export type TestDeviceInput = z.infer<typeof testDeviceInput>;
 export type CreatePairingCodeInput = z.infer<typeof createPairingCodeInput>;
 export type PairAgentInput = z.input<typeof pairAgentInput>;

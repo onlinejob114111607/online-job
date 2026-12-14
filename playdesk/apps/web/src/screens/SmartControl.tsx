@@ -2,7 +2,9 @@ import { useState } from 'react';
 import {
   deviceCommandSchema,
   toMillis,
+  isTvController,
   type ControllerKind,
+  type ScreenLockMode,
   type Device,
   type DeviceCommandAction,
 } from '@playdesk/shared';
@@ -14,7 +16,16 @@ import { dateTime, clock } from '../lib/format';
 import { useAgents } from '../lib/useSmart';
 import { toast } from '../store/toast';
 import { Locked } from '../components/Locked';
-import { Button, Card, Confirm, Field, Spinner, TextInput, inputClass } from '../components/ui';
+import {
+  Button,
+  Card,
+  Confirm,
+  Field,
+  Segmented,
+  Spinner,
+  TextInput,
+  inputClass,
+} from '../components/ui';
 
 export function SmartControl() {
   return (
@@ -90,17 +101,27 @@ function SmartInner() {
 
 function Guide() {
   return (
-    <Card className="space-y-2 border-reserved/50 bg-reserved/5">
-      <h2 className="font-bold text-reserved">{ar.smart.guideTitle}</h2>
-      <ul className="list-disc space-y-1 ps-5 text-sm text-white/80">
-        {ar.smart.guide.map((g) => (
-          <li
-            key={g}
-            dangerouslySetInnerHTML={{ __html: g.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') }}
-          />
-        ))}
-      </ul>
-    </Card>
+    <>
+      <Card className="space-y-2 border-primary/40 bg-primary/5">
+        <h2 className="font-bold text-primary">{ar.smart.tvGuideTitle}</h2>
+        <ul className="list-disc space-y-1 ps-5 text-sm text-white/80">
+          {ar.smart.tvGuide.map((g) => (
+            <li key={g}>{g}</li>
+          ))}
+        </ul>
+      </Card>
+      <Card className="space-y-2 border-reserved/50 bg-reserved/5">
+        <h2 className="font-bold text-reserved">{ar.smart.guideTitle}</h2>
+        <ul className="list-disc space-y-1 ps-5 text-sm text-white/80">
+          {ar.smart.guide.map((g) => (
+            <li
+              key={g}
+              dangerouslySetInnerHTML={{ __html: g.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>') }}
+            />
+          ))}
+        </ul>
+      </Card>
+    </>
   );
 }
 
@@ -209,12 +230,16 @@ function ControllerRow({ device }: { device: WithId<Device> }) {
   const [host, setHost] = useState(c?.host ?? '');
   const [port, setPort] = useState(c?.port ? String(c.port) : '');
   const [key, setKey] = useState(c?.deviceKey ?? '');
+  const [hdmi, setHdmi] = useState(c?.hdmiInput ?? 1);
+  const [mode, setMode] = useState<ScreenLockMode>(c?.lockMode ?? 'logo');
   const [busy, setBusy] = useState(false);
+  const tv = !!kind && isTvController(kind);
   const changed =
     (kind || null) !== (c?.kind ?? null) ||
     host !== (c?.host ?? '') ||
     port !== (c?.port ? String(c.port) : '') ||
-    key !== (c?.deviceKey ?? '');
+    key !== (c?.deviceKey ?? '') ||
+    (tv && (hdmi !== (c?.hdmiInput ?? 1) || mode !== (c?.lockMode ?? 'logo')));
 
   async function save() {
     setBusy(true);
@@ -227,7 +252,9 @@ function ControllerRow({ device }: { device: WithId<Device> }) {
                 kind,
                 host: host.trim(),
                 port: port ? Number(port) : null,
-                deviceKey: key.trim() || null,
+                deviceKey: tv ? null : key.trim() || null,
+                hdmiInput: tv ? hdmi : null,
+                lockMode: tv ? mode : 'home',
               }
             : null,
         }),
@@ -240,48 +267,89 @@ function ControllerRow({ device }: { device: WithId<Device> }) {
     attempt(() => callNow('testDevice', { deviceId: device.id, action }), ar.smart.testSent);
 
   return (
-    <div className="grid items-end gap-2 border-b border-border pb-3 last:border-0 md:grid-cols-[120px_150px_1fr_90px_1fr_auto]">
-      <div className="pb-2 font-bold">{device.label}</div>
-      <Field label={ar.smart.kind}>
-        <select
-          className={inputClass}
-          value={kind}
-          onChange={(e) => setKind(e.target.value as ControllerKind | '')}
-        >
-          <option value="">{ar.smart.none}</option>
-          {(['tasmota', 'sonoff_diy', 'esp32'] as const).map((k) => (
-            <option key={k} value={k}>
-              {ar.smart.kinds[k]}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label={ar.smart.host}>
-        <TextInput
-          dir="ltr"
-          placeholder="192.168.1.50"
-          value={host}
-          disabled={!kind}
-          onChange={(e) => setHost(e.target.value)}
-        />
-      </Field>
-      <Field label={ar.smart.port}>
-        <TextInput
-          dir="ltr"
-          inputMode="numeric"
-          value={port}
-          disabled={!kind}
-          onChange={(e) => setPort(e.target.value)}
-        />
-      </Field>
-      <Field label={ar.smart.deviceKey}>
-        <TextInput
-          dir="ltr"
-          value={key}
-          disabled={!kind || kind === 'tasmota'}
-          onChange={(e) => setKey(e.target.value)}
-        />
-      </Field>
+    <div className="space-y-2 border-b border-border pb-3 last:border-0">
+      <div className="grid items-end gap-2 md:grid-cols-[120px_190px_1fr_90px_1fr]">
+        <div className="pb-2 font-bold">{device.label}</div>
+        <Field label={ar.smart.kind}>
+          <select
+            className={inputClass}
+            value={kind}
+            onChange={(e) => setKind(e.target.value as ControllerKind | '')}
+          >
+            <option value="">{ar.smart.none}</option>
+            <optgroup label={ar.smart.groupTv}>
+              {(['android_tv', 'samsung_tv', 'lg_tv'] as const).map((k) => (
+                <option key={k} value={k}>
+                  {ar.smart.kinds[k]}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={ar.smart.groupPlug}>
+              {(['tasmota', 'sonoff_diy', 'esp32'] as const).map((k) => (
+                <option key={k} value={k}>
+                  {ar.smart.kinds[k]}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </Field>
+        <Field label={tv ? ar.smart.tvHost : ar.smart.host}>
+          <TextInput
+            dir="ltr"
+            placeholder="192.168.1.50"
+            value={host}
+            disabled={!kind}
+            onChange={(e) => setHost(e.target.value)}
+          />
+        </Field>
+        <Field label={ar.smart.port}>
+          <TextInput
+            dir="ltr"
+            inputMode="numeric"
+            value={port}
+            disabled={!kind}
+            onChange={(e) => setPort(e.target.value)}
+          />
+        </Field>
+        {tv ? (
+          <Field label={ar.smart.hdmi}>
+            <select
+              className={inputClass}
+              value={hdmi}
+              onChange={(e) => setHdmi(Number(e.target.value))}
+            >
+              {[1, 2, 3, 4].map((n) => (
+                <option key={n} value={n}>
+                  HDMI {n}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <Field label={ar.smart.deviceKey}>
+            <TextInput
+              dir="ltr"
+              value={key}
+              disabled={!kind || kind === 'tasmota'}
+              onChange={(e) => setKey(e.target.value)}
+            />
+          </Field>
+        )}
+      </div>
+      {tv && (
+        <div className="space-y-1">
+          <div className="text-sm text-white/60">{ar.smart.lockMode}</div>
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'logo', label: ar.smart.lockModes.logo },
+              { value: 'home', label: ar.smart.lockModes.home },
+            ]}
+          />
+          <p className="text-xs text-white/40">{ar.smart.lockHint[kind as 'android_tv']}</p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-1">
         <Button
           busy={busy}
@@ -293,14 +361,16 @@ function ControllerRow({ device }: { device: WithId<Device> }) {
         {c && !changed && (
           <>
             <Button variant="ghost" onClick={() => void test('power_on')}>
-              {ar.smart.testOn}
+              {tv ? ar.smart.testUnlock : ar.smart.testOn}
             </Button>
             <Button variant="ghost" onClick={() => void test('power_off')}>
-              {ar.smart.testOff}
+              {tv ? ar.smart.testLock : ar.smart.testOff}
             </Button>
-            <Button variant="ghost" onClick={() => void test('warn')}>
-              {ar.smart.testWarn}
-            </Button>
+            {(!tv || kind === 'lg_tv') && (
+              <Button variant="ghost" onClick={() => void test('warn')}>
+                {ar.smart.testWarn}
+              </Button>
+            )}
           </>
         )}
       </div>

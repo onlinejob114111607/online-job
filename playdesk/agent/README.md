@@ -83,10 +83,52 @@ node agent/dist/index.js test esp32 192.168.1.60 status --key <X-Key>
 | Sonoff DIY (R3) | `POST :8081/zeroconf/switch` (`deviceKey` = Device ID) | — (يظهر في التطبيق) |
 | ESP32 PlayDesk  | `POST /power` + `X-Key`                                | `POST /warn`        |
 
+## الشاشات السمارت — بدون أي قطع إضافية
+
+بدل قطع الكهرباء، الوكيل يتحكم بالتلفزيون نفسه عبر الشبكة:
+
+- **انتهاء الوقت / إنهاء الجلسة** (`power_off`): الشاشة تخرج من مدخل البلايستيشن إلى **شعار المحل** أو **الواجهة الرئيسية للتلفزيون** (حسب اختيار المالك لكل جهاز).
+- **بدء الجلسة** (`power_on`): ترجع الشاشة لمدخل HDMI الموصول به البلايستيشن.
+- البلايستيشن لا يتأثر إطلاقًا.
+
+| النوع           | الاتصال                               | القفل بالشعار                       | الرجوع للعب               | أول مرة                          |
+| --------------- | ------------------------------------- | ----------------------------------- | ------------------------- | -------------------------------- |
+| أندرويد تي في   | `adb` على المنفذ 5555                 | يفتح صفحة الشعار في متصفح الشاشة    | `KEYCODE_TV_INPUT_HDMI_n` | وافق على «السماح بتصحيح الأخطاء» |
+| سامسونج (Tizen) | WebSocket `wss://IP:8002` (أو 8001)   | متصفح سامسونج (`org.tizen.browser`) | `KEY_HDMIn`               | اضغط «سماح» على التلفزيون        |
+| LG (webOS)      | SSAP `wss://IP:3001` (أو 3000 للقديم) | متصفح LG (`system.launcher/open`)   | `ssap://tv/switchInput`   | اضغط «قبول» على التلفزيون        |
+
+**صفحة الشعار:** يخدمها الوكيل نفسه على `http://<IP اللابتوب>:8787/lock` (الاسم والشعار من الإعدادات ← عام،
+والشعار يُحفظ في الذاكرة فيعمل بدون نت). اسمح للمنفذ 8787 في جدار حماية ويندوز عند أول تشغيل.
+مفاتيح اقتران سامسونج/LG تُحفظ في `~/.playdesk-agent-tv.json` على اللابتوب فقط.
+
+### أندرويد تي في: تجهيز مرة واحدة
+
+1. على التلفزيون: الإعدادات ← حول ← اضغط «رقم الإصدار/Build» 7 مرات ← رجوع ← «خيارات المطوّر» ← فعّل **تصحيح USB** و**تصحيح الأخطاء عبر الشبكة**.
+2. على اللابتوب: نزّل [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) وفك الضغط في `C:\platform-tools`.
+3. في ملف الإعداد `~/.playdesk-agent.json` أضف: `"tv": { "adbPath": "C:\\platform-tools\\adb.exe" }`.
+4. لعرض الشعار ثبّت متصفحًا على التلفزيون (مثل **TV Bro** من Google Play). بدونه ترجع الشاشة للواجهة الرئيسية.
+
+### إعدادات اختيارية في `~/.playdesk-agent.json`
+
+```json
+{ "tv": { "lockPort": 8787, "lanHost": "192.168.1.10", "adbPath": "adb" } }
+```
+
+`lanHost` يُكتشف تلقائيًا؛ اكتبه فقط إن كان للابتوب أكثر من شبكة.
+
+### اختبار شاشة مباشرة
+
+```bash
+node agent/dist/index.js test android_tv 192.168.1.70 off --mode logo
+node agent/dist/index.js test android_tv 192.168.1.70 on --hdmi 2
+node agent/dist/index.js test samsung_tv 192.168.1.71 off --mode home
+node agent/dist/index.js test lg_tv 192.168.1.72 on --hdmi 1
+```
+
 ## التطوير
 
 ```bash
-pnpm --filter @playdesk/agent test        # اختبارات الـ drivers (خادم HTTP حقيقي) والمنطق
+pnpm --filter @playdesk/agent test        # اختبارات الـ drivers (خوادم HTTP/WebSocket حقيقية تحاكي الأجهزة) والمنطق
 PLAYDESK_SUPABASE_URL=http://127.0.0.1:54321 PLAYDESK_SUPABASE_ANON_KEY=... node agent/dist/index.js run   # مع supabase start
 ```
 
