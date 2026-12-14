@@ -61,8 +61,20 @@ jobs:
 
       - name: Database migrations
         if: inputs.database
-        # --remote: على المشروع المربوط وليس قاعدة محلية (كلمة المرور من SUPABASE_DB_PASSWORD)
-        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD"
+        # خوادم GitHub بلا IPv6، والاتصال المباشر بالقاعدة IPv6 فقط: نمر عبر الـ pooler (IPv4، وضع session على 5432)
+        run: |
+          POOLER=$(curl -sS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/config/database/pooler")
+          HOST=$(echo "$POOLER" | jq -r 'if type=="array" then ([.[]|select(.database_type=="PRIMARY")][0].db_host // empty) else empty end')
+          DB_USER=$(echo "$POOLER" | jq -r 'if type=="array" then ([.[]|select(.database_type=="PRIMARY")][0].db_user // empty) else empty end')
+          if [ -z "$HOST" ] || [ -z "$DB_USER" ]; then
+            echo "::error::تعذر قراءة عنوان الـ pooler. أعطِ التوكن صلاحية قراءة إعدادات قاعدة البيانات (Database). الرد: $POOLER"
+            exit 1
+          fi
+          PASS=$(jq -rn --arg p "$SUPABASE_DB_PASSWORD" '$p|@uri')
+          echo "::add-mask::$PASS"
+          echo "pooler: $HOST"
+          supabase db push --db-url "postgresql://$DB_USER:$PASS@$HOST:5432/postgres"
 
       - name: Edge Function secrets
         if: inputs.functions
