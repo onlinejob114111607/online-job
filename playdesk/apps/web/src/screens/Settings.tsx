@@ -1,26 +1,42 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   menuCategorySchema,
   menuItemSchema,
   stockItemSchema,
   updateSettingsInput,
   userSchema,
+  STAFF_SCREENS,
+  MANAGER_SCREENS,
+  defaultScreens,
+  roleForScreens,
   type BillingRounding,
-  type Role,
+  type StaffScreen,
   type StockUnit,
+  type User,
 } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { SmartControl } from './SmartControl';
 import { BranchesSettings } from '../components/Branches';
 import { useTenant } from '../store/tenant';
 import { useNav, type SettingsTab } from '../store/nav';
-import { insertRow, orderBy, paths, updateRow, useCollection, where } from '../lib/db';
+import {
+  deleteRow,
+  insertRow,
+  orderBy,
+  paths,
+  updateRow,
+  useCollection,
+  where,
+  type WithId,
+} from '../lib/db';
 
 import { callNow } from '../lib/api';
 import { toast } from '../store/toast';
 import {
   Button,
   Card,
+  Confirm,
+  DeleteButton,
   Field,
   MoneyInput,
   Segmented,
@@ -30,14 +46,15 @@ import {
 
 type Tab = SettingsTab;
 
-async function save(fn: () => Promise<unknown>) {
+async function save(fn: () => Promise<unknown>, okText: string = ar.common.saved) {
   try {
     await fn();
-    toast.success(ar.common.saved);
+    toast.success(okText);
     return true;
   } catch (e) {
     console.error(e);
-    toast.error(ar.errors.generic);
+    const m = (e as Error).message;
+    toast.error(/[\u0600-\u06FF]/.test(m) ? m : ar.errors.generic);
     return false;
   }
 }
@@ -219,7 +236,7 @@ function General() {
 }
 
 function DevicesSettings() {
-  const { tenantId, deviceTypes, devices, typeById, plan } = useTenant();
+  const { tenantId, deviceTypes, devices, typeById, plan, isOwner } = useTenant();
   const maxDevices = plan.limits.maxDevices;
   const atLimit = maxDevices !== null && devices.length >= maxDevices;
   const [newLabel, setNewLabel] = useState('');
@@ -238,6 +255,17 @@ function DevicesSettings() {
             name={t.name}
             single={t.rates.single}
             multi={t.rates.multi}
+            del={
+              isOwner ? (
+                <DeleteButton
+                  name={t.name}
+                  disabledReason={devices.some((d) => d.typeId === t.id) ? ar.del.typeInUse : null}
+                  onDelete={() =>
+                    save(() => deleteRow(paths.deviceTypes(tenantId), t.id), ar.del.done)
+                  }
+                />
+              ) : null
+            }
           />
         ))}
         <div className="flex gap-2">
@@ -281,23 +309,32 @@ function DevicesSettings() {
             <span>
               {d.label} <span className="text-sm text-white/40">· {typeById[d.typeId]?.name}</span>
             </span>
-            {d.status === 'busy' ? (
-              <span className="text-sm text-busy">{ar.devices.status.busy}</span>
-            ) : (
-              <Button
-                variant="ghost"
-                className="!min-h-9 !py-1 text-sm"
-                onClick={() =>
-                  void save(() =>
-                    updateRow(paths.devices(tenantId), d.id, {
-                      status: d.status === 'maintenance' ? 'available' : 'maintenance',
-                    }),
-                  )
-                }
-              >
-                {d.status === 'maintenance' ? ar.settings.setAvailable : ar.settings.maintenance}
-              </Button>
-            )}
+            <span className="flex items-center gap-1">
+              {d.status === 'busy' ? (
+                <span className="text-sm text-busy">{ar.devices.status.busy}</span>
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="!min-h-9 !py-1 text-sm"
+                  onClick={() =>
+                    void save(() =>
+                      updateRow(paths.devices(tenantId), d.id, {
+                        status: d.status === 'maintenance' ? 'available' : 'maintenance',
+                      }),
+                    )
+                  }
+                >
+                  {d.status === 'maintenance' ? ar.settings.setAvailable : ar.settings.maintenance}
+                </Button>
+              )}
+              {isOwner && (
+                <DeleteButton
+                  name={d.label}
+                  disabledReason={d.status === 'busy' ? ar.del.deviceBusy : null}
+                  onDelete={() => save(() => deleteRow(paths.devices(tenantId), d.id), ar.del.done)}
+                />
+              )}
+            </span>
           </div>
         ))}
         <div className="flex gap-2 pt-2">
@@ -346,12 +383,13 @@ function RatesRow(p: {
   name: string;
   single: number;
   multi: number;
+  del: ReactNode;
 }) {
   const [single, setSingle] = useState<number | null>(p.single);
   const [multi, setMulti] = useState<number | null>(p.multi);
   const changed = single !== p.single || multi !== p.multi;
   return (
-    <div className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
+    <div className="grid grid-cols-[1fr_1fr_1fr_auto_auto] items-end gap-2">
       <span className="pb-3 font-bold">{p.name}</span>
       <Field label={ar.playMode.single}>
         <MoneyInput value={single} onChange={setSingle} />
@@ -372,6 +410,7 @@ function RatesRow(p: {
       >
         {ar.common.save}
       </Button>
+      <span className="pb-1">{p.del}</span>
     </div>
   );
 }
@@ -399,8 +438,15 @@ function MenuSettings() {
       <Card className="h-fit space-y-2">
         <h2 className="font-bold">{ar.settings.categories}</h2>
         {cats.map((c) => (
-          <div key={c.id} className="border-b border-border py-1">
-            {c.name}
+          <div key={c.id} className="flex items-center justify-between border-b border-border py-1">
+            <span>{c.name}</span>
+            <DeleteButton
+              name={c.name}
+              message={ar.del.category(c.name, items.filter((i) => i.categoryId === c.id).length)}
+              onDelete={() =>
+                save(() => deleteRow(paths.menuCategories(tenantId), c.id), ar.del.done)
+              }
+            />
           </div>
         ))}
         <div className="flex gap-2 pt-2">
@@ -513,7 +559,7 @@ function ItemRow(p: {
     (stockId || null) !== p.stockItemId || (!!stockId && Number(stockQty) !== p.stockQty);
   return (
     <div className={`border-b border-border py-1 ${p.active ? '' : 'opacity-50'}`}>
-      <div className="grid grid-cols-[1fr_120px_auto_auto] items-center gap-2">
+      <div className="grid grid-cols-[1fr_110px_auto_auto_auto] items-center gap-1 sm:gap-2">
         <span>
           {p.name} <span className="text-xs text-white/40">· {p.category}</span>
         </span>
@@ -533,6 +579,10 @@ function ItemRow(p: {
         >
           {p.active ? ar.common.active : ar.common.inactive}
         </Button>
+        <DeleteButton
+          name={p.name}
+          onDelete={() => save(() => deleteRow(paths.menuItems(p.tenantId), p.id), ar.del.done)}
+        />
       </div>
       {p.stock && (
         <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-white/60">
@@ -584,29 +634,147 @@ function ItemRow(p: {
   );
 }
 
+function ScreenPicker({
+  value,
+  onChange,
+}: {
+  value: StaffScreen[];
+  onChange: (v: StaffScreen[]) => void;
+}) {
+  const { can } = useTenant();
+  const options = STAFF_SCREENS.filter((x) => x !== 'customers' || can('loyalty'));
+  return (
+    <div className="space-y-2">
+      <div className="text-sm text-white/60">{ar.staff.screens}</div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {options.map((x) => {
+          const on = value.includes(x);
+          return (
+            <label
+              key={x}
+              className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm ${
+                on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-white/70'
+              }`}
+            >
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#00E5FF]"
+                checked={on}
+                onChange={(e) =>
+                  onChange(e.target.checked ? [...value, x] : value.filter((y) => y !== x))
+                }
+              />
+              {ar.nav[x]}
+              {MANAGER_SCREENS.includes(x) && <span className="text-[10px] text-secondary">★</span>}
+            </label>
+          );
+        })}
+      </div>
+      <p className="text-xs text-white/40">★ {ar.staff.screensHint}</p>
+    </div>
+  );
+}
+
+function StaffRow({ u }: { u: WithId<User> }) {
+  const [editing, setEditing] = useState(false);
+  const [perms, setPerms] = useState<StaffScreen[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const isStaff = u.role === 'manager' || u.role === 'cashier';
+  const current: StaffScreen[] =
+    u.permissions ?? (u.role === 'manager' || u.role === 'cashier' ? defaultScreens(u.role) : []);
+
+  const submit = async (permissions: StaffScreen[], active: boolean) => {
+    setBusy(true);
+    const ok = await save(() => callNow('updateStaff', { uid: u.id, permissions, active }));
+    setBusy(false);
+    if (ok) {
+      setEditing(false);
+      toast.info(ar.staff.reloginHint);
+    }
+  };
+
+  return (
+    <div className={`border-b border-border py-2 ${u.active ? '' : 'opacity-60'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0">
+          <b>{u.displayName}</b>{' '}
+          <span className="text-sm text-white/40" dir="ltr">
+            {u.email}
+          </span>
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="text-primary">{ar.settings.roles[u.role]}</span>
+          {!u.active && <span className="text-xs text-busy">{ar.staff.inactive}</span>}
+          {isStaff && (
+            <Button
+              variant="ghost"
+              className="!min-h-9 !py-1 text-sm"
+              onClick={() => {
+                setPerms(current);
+                setEditing((e) => !e);
+              }}
+            >
+              {ar.staff.edit}
+            </Button>
+          )}
+        </span>
+      </div>
+      {isStaff && !editing && (
+        <p className="mt-1 text-xs text-white/40">{current.map((x) => ar.nav[x]).join('، ')}</p>
+      )}
+      {editing && (
+        <div className="mt-3 space-y-3 rounded-xl bg-bg/60 p-3">
+          <ScreenPicker value={perms} onChange={setPerms} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="flex-1"
+              busy={busy}
+              disabled={perms.length === 0}
+              onClick={() => void submit(perms, u.active)}
+            >
+              {ar.common.save}
+            </Button>
+            {u.active ? (
+              <Button variant="danger" onClick={() => setConfirmOff(true)}>
+                {ar.staff.deactivate}
+              </Button>
+            ) : (
+              <Button variant="success" busy={busy} onClick={() => void submit(current, true)}>
+                {ar.staff.activate}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      <Confirm
+        open={confirmOff}
+        title={ar.staff.deactivate}
+        message={ar.staff.deactivateMsg(u.displayName)}
+        variant="danger"
+        confirmLabel={ar.staff.deactivate}
+        onConfirm={() => submit(current, false)}
+        onClose={() => setConfirmOff(false)}
+      />
+    </div>
+  );
+}
+
 function Staff() {
   const { tenantId } = useTenant();
   const users = useCollection(paths.users(), userSchema, [where('tenantId', '==', tenantId)]).data;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Extract<Role, 'manager' | 'cashier'>>('cashier');
+  const [perms, setPerms] = useState<StaffScreen[]>(defaultScreens('cashier'));
   const [busy, setBusy] = useState(false);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card className="space-y-2">
+      <Card className="space-y-1">
         <h2 className="font-bold">{ar.settings.staff}</h2>
         {users.map((u) => (
-          <div key={u.id} className="flex justify-between border-b border-border py-1">
-            <span>
-              {u.displayName}{' '}
-              <span className="text-sm text-white/40" dir="ltr">
-                {u.email}
-              </span>
-            </span>
-            <span className="text-primary">{ar.settings.roles[u.role]}</span>
-          </div>
+          <StaffRow key={u.id} u={u} />
         ))}
       </Card>
       <Card className="space-y-3">
@@ -630,18 +798,14 @@ function Staff() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
-        <Segmented
-          value={role}
-          onChange={setRole}
-          options={[
-            { value: 'cashier', label: ar.settings.roles.cashier },
-            { value: 'manager', label: ar.settings.roles.manager },
-          ]}
-        />
+        <ScreenPicker value={perms} onChange={setPerms} />
+        <p className="text-sm">{ar.settings.roles[roleForScreens(perms)]}</p>
         <Button
           className="w-full"
           busy={busy}
-          disabled={name.trim().length < 2 || !email.includes('@') || password.length < 6}
+          disabled={
+            name.trim().length < 2 || !email.includes('@') || password.length < 6 || !perms.length
+          }
           onClick={async () => {
             setBusy(true);
             try {
@@ -649,12 +813,14 @@ function Staff() {
                 displayName: name.trim(),
                 email: email.trim(),
                 password,
-                role,
+                role: roleForScreens(perms),
+                permissions: perms,
               });
               toast.success(ar.common.saved);
               setName('');
               setEmail('');
               setPassword('');
+              setPerms(defaultScreens('cashier'));
             } catch (e) {
               toast.error((e as Error).message);
             } finally {

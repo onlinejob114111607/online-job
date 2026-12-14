@@ -10,6 +10,7 @@ import { Button, Modal } from './ui';
 export interface ReceiptData {
   number: number;
   deviceLabel: string | null;
+  tableNumber?: string | null;
   timePiasters: number;
   orders: { name: string; qty: number; unitPricePiasters: number }[];
   discountPiasters: number;
@@ -22,6 +23,7 @@ function receiptText(tenantName: string, footer: string, r: ReceiptData): string
   const lines = [
     `*${tenantName}*`,
     `${ar.receipt.title} ${ar.receipt.number} ${r.number} — ${dateTime(r.paidAt)}`,
+    r.tableNumber ? `${ar.cafe.table}: ${r.tableNumber}` : null,
     r.deviceLabel ? `${r.deviceLabel}: ${money(r.timePiasters)}` : null,
     ...r.orders.map((o) => `${o.name} × ${o.qty}: ${money(o.qty * o.unitPricePiasters)}`),
     r.discountPiasters ? `${ar.checkout.discount}: -${money(r.discountPiasters)}` : null,
@@ -42,6 +44,11 @@ export function Receipt({ data, onClose }: { data: ReceiptData | null; onClose: 
         <p className="text-center text-sm">
           {ar.receipt.number} {data.number} — {dateTime(data.paidAt)}
         </p>
+        {data.tableNumber && (
+          <p className="text-center text-lg font-extrabold">
+            {ar.cafe.table} {data.tableNumber}
+          </p>
+        )}
         <hr className="my-2" />
         {data.deviceLabel && (
           <div className="flex justify-between">

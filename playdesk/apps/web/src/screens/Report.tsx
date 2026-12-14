@@ -120,7 +120,7 @@ export function Report() {
                 .map(([id, d]) => (
                   <Row
                     key={id}
-                    label={`${deviceById[id]?.label ?? id} (${d.sessions})`}
+                    label={`${deviceById[id]?.label ?? ar.audit.deletedItem} (${d.sessions})`}
                     value={money(d.timePiasters)}
                   />
                 ))}

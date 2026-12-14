@@ -10,7 +10,7 @@ export const supabase: SupabaseClient = createClient(url, anonKey, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'playdesk-admin-auth' },
 });
 
-type AdminCallable = 'adminReviewPayment' | 'adminSetSubscription';
+type AdminCallable = 'adminReviewPayment' | 'adminSetSubscription' | 'adminDeleteTenant';
 
 /** استدعاء عمليات الأدمن على Edge Function "api" (السيرفر يتحقق من دور super_admin). */
 export async function call<N extends AdminCallable>(

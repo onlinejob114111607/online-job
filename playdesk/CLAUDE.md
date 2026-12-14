@@ -348,6 +348,22 @@ tenants/{t}/printJobs/{id}
   `createPaymobCheckout` ينشئ `paymentRequest` بطريقة `paymob` و `special_reference = tenantId/requestId`،
   و `api/paymob-webhook` (HTTP) يتحقق من HMAC-SHA512 والمبلغ والعملة ثم يفعّل الاشتراك مرة واحدة. معطّلة افتراضيًا (أسرار الدالة، `server/.env.example`).
 
+### 5.13 إضافات ما بعد الإطلاق (طلبات «مكانك»)
+
+```
+orders            + tableNumber: string | null        # رقم الطاولة للطلب المستقل (≤ 20 حرف)
+invoices          + tableNumber: string | null        # يُنسخ من الطلبات ويُطبع على الفاتورة
+users (profiles)  + permissions: StaffScreen[] | null # شاشات الموظف التي حددها المالك؛ null = الافتراضي حسب الدور
+```
+
+- الشاشات (`STAFF_SCREENS`): devices, cafe, reservations, shift, customers, inventory, expenses, report, audit, settings.
+  اختيار أي من (inventory/expenses/report/audit/settings) يجعل الدور `manager`، وإلا `cashier` (`roleForScreens`).
+- `updateStaff` (المالك): يعدّل الشاشات و `active`؛ التعطيل يمنع الدخول (ban في Auth) وكل العمليات على السيرفر،
+  ولا يُحذف الموظف حتى تبقى فواتيره وتقاريره. عمليات المخزون/المصاريف/الحجوزات/الإعدادات تتحقق من الشاشة على السيرفر.
+- الحذف: الأجهزة (المالك، غير المشغولة)، أنواع الأجهزة (بلا أجهزة)، أقسام وأصناف المنيو (كتابة مباشرة بـ RLS)،
+  أصناف المخزون عبر `deleteStockItem` (سجل تدقيق). الفواتير والتقارير القديمة تبقى بلقطاتها، والأسماء المحذوفة تظهر «عنصر محذوف».
+- `adminDeleteTenant` (الأدمن): يحذف المحل وفروعه وكل بياناته وحسابات موظفيه ووكلائه، بشرط كتابة اسم المحل مطابقًا.
+
 ---
 
 ## 6. منطق الحساب (Pricing Engine) — `packages/shared/pricing.ts`

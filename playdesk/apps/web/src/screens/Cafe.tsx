@@ -7,12 +7,13 @@ import { money } from '../lib/format';
 import { run } from '../lib/run';
 import { OrderPicker } from '../components/OrderPicker';
 import { Receipt, type ReceiptData } from '../components/Receipt';
-import { Button, Card, Field, Modal, MoneyInput, Segmented } from '../components/ui';
+import { Button, Card, Field, Modal, MoneyInput, Segmented, TextInput } from '../components/ui';
 
 export function Cafe() {
   const { tenantId, devices, shift } = useTenant();
   const [target, setTarget] = useState<string>(''); // '' = طلب مستقل، وإلا sessionId
   const [selected, setSelected] = useState<string[]>([]);
+  const [table, setTable] = useState('');
   const [payOpen, setPayOpen] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
 
@@ -30,23 +31,43 @@ export function Cafe() {
         <OrderPicker
           submitLabel={ar.cafe.submit}
           extra={
-            <Field label={ar.cafe.target}>
-              <select
-                className="min-h-[44px] w-full rounded-xl border border-border bg-bg px-3"
-                value={target}
-                onChange={(e) => setTarget(e.target.value)}
-              >
-                <option value="">{ar.cafe.standalone}</option>
-                {busyDevices.map((d) => (
-                  <option key={d.id} value={d.currentSessionId ?? ''}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <>
+              <Field label={ar.cafe.target}>
+                <select
+                  className="min-h-[44px] w-full rounded-xl border border-border bg-bg px-3"
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value)}
+                >
+                  <option value="">{ar.cafe.standalone}</option>
+                  {busyDevices.map((d) => (
+                    <option key={d.id} value={d.currentSessionId ?? ''}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {!target && (
+                <Field label={ar.cafe.tableNumber}>
+                  <TextInput
+                    value={table}
+                    maxLength={20}
+                    placeholder={ar.cafe.tablePlaceholder}
+                    onChange={(e) => setTable(e.target.value)}
+                  />
+                </Field>
+              )}
+            </>
           }
           onSubmit={async (items) => {
-            const r = await run('addOrder', { sessionId: target || null, items }, ar.cafe.added);
+            const r = await run(
+              'addOrder',
+              {
+                sessionId: target || null,
+                tableNumber: target ? null : table.trim() || null,
+                items,
+              },
+              ar.cafe.added,
+            );
             if (r?.status === 'done' && !target) setSelected((s) => [...s, r.data.orderId]);
             return r !== null;
           }}
@@ -70,6 +91,11 @@ export function Cafe() {
               }
             />
             <span className="flex-1 text-sm">
+              {o.tableNumber && (
+                <b className="me-1 rounded-md bg-primary/15 px-1.5 text-primary">
+                  {ar.cafe.table} {o.tableNumber}
+                </b>
+              )}
               {o.items.map((i) => `${i.name} × ${i.qty}`).join('، ')}
             </span>
             <span className="font-bold">{money(o.totalPiasters)}</span>
@@ -109,6 +135,7 @@ function StandalonePay({
   open: boolean;
   orders: {
     id: string;
+    tableNumber: string | null;
     totalPiasters: number;
     items: { name: string; qty: number; unitPricePiasters: number }[];
   }[];
@@ -160,6 +187,8 @@ function StandalonePay({
               onPaid({
                 number: r.data.number,
                 deviceLabel: null,
+                tableNumber:
+                  [...new Set(orders.map((o) => o.tableNumber).filter(Boolean))].join('، ') || null,
                 timePiasters: 0,
                 orders: orders.flatMap((o) => o.items),
                 discountPiasters: discount ?? 0,

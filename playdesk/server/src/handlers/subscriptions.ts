@@ -5,6 +5,7 @@ import {
   planPrice,
   tenantSchema,
   withinLimit,
+  type AdminDeleteTenantInput,
   type AdminReviewPaymentInput,
   type AdminSetSubscriptionInput,
   type CreateDeviceInput,
@@ -12,6 +13,7 @@ import {
 } from '@playdesk/shared';
 import type { AuthUser, Caller } from '../lib/caller';
 import { db, getParsed, insert, isUuid, transaction, update, type Sql } from '../lib/db';
+import { authAdmin } from '../lib/auth';
 import { fail } from '../lib/errors';
 import { getPlan, tenantPlan } from '../lib/plan';
 import { assertCanOperate, getTenant, tenantTx } from '../lib/tx';
@@ -161,6 +163,37 @@ export async function adminSetSubscription(_admin: AuthUser, input: AdminSetSubs
     await patchSubscription(tx, input.tenantId, patch);
   });
   return { ok: true as const };
+}
+
+/**
+ * حذف محل نهائيًا مع فروعه وكل بياناته وحسابات موظفيه ووكلائه — للأدمن فقط.
+ * يتطلب كتابة اسم المحل حرفيًا للتأكيد.
+ */
+export async function adminDeleteTenant(admin: AuthUser, input: AdminDeleteTenantInput) {
+  const { ids, uids } = await transaction(async (tx) => {
+    const [t] =
+      await tx`select id, name, parent_tenant_id from tenants where id = ${input.tenantId} for update`;
+    if (!t) fail('not-found', 'المحل غير موجود');
+    if (String(t.name).trim() !== input.confirmName.trim()) {
+      fail('invalid-argument', 'اسم المحل غير مطابق — لم يُحذف شيء');
+    }
+    const children = await tx`select id from tenants where parent_tenant_id = ${input.tenantId}`;
+    const ids = [...children.map((r) => String(r.id)), input.tenantId];
+    const users =
+      await tx`select id from profiles where tenant_id in ${tx(ids)} and role <> 'super_admin'`;
+    const agents = await tx`select id from agents where tenant_id in ${tx(ids)}`;
+    await tx`delete from profiles where tenant_id in ${tx(ids)}`;
+    // الفروع أولًا ثم الرئيسي (باقي الجداول تُحذف تلقائيًا on delete cascade)
+    for (const id of ids) await tx`delete from tenants where id = ${id}`;
+    console.warn('admin.deleteTenant', {
+      by: admin.uid,
+      tenantId: input.tenantId,
+      branches: ids.length - 1,
+    });
+    return { ids, uids: [...users, ...agents].map((r) => String(r.id)) };
+  });
+  for (const uid of uids) await authAdmin().deleteUser(uid);
+  return { tenants: ids.length, users: uids.length };
 }
 
 /** تُشغَّل يوميًا: تحديث حالات الاشتراك لكل المحلات. تُرجع عدد المحلات التي تغيرت. */

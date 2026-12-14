@@ -1,7 +1,11 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import {
   DEFAULT_PLANS,
+  STAFF_SCREENS,
+  defaultScreens,
   deviceSchema,
+  userSchema,
+  type StaffScreen,
   hasFeature,
   planSchema,
   type Plan,
@@ -34,6 +38,10 @@ interface TenantContext {
   readOnly: boolean;
   plan: Plan;
   can: (feature: keyof PlanFeatures) => boolean;
+  /** هل سمح المالك لهذا الموظف بالشاشة؟ (المالك: كل شيء) */
+  canSee: (screen: StaffScreen) => boolean;
+  /** الحساب موقوف من المالك */
+  disabled: boolean;
 }
 
 const Ctx = createContext<TenantContext | null>(null);
@@ -54,6 +62,7 @@ export function TenantProvider({ children, loading }: { children: ReactNode; loa
   const devices = useCollection(tenantId ? paths.devices(tenantId) : null, deviceSchema, [
     orderBy('sortOrder'),
   ]);
+  const profile = useDoc(paths.users(), uid || null, userSchema);
   const planId = tenant.data?.subscription.planId ?? null;
   const planDoc = useDoc(paths.plans(), planId, planSchema);
   const shifts = useCollection(
@@ -70,9 +79,14 @@ export function TenantProvider({ children, loading }: { children: ReactNode; loa
       planDoc.data ??
       DEFAULT_PLANS[tenant.data.subscription.planId as keyof typeof DEFAULT_PLANS] ??
       DEFAULT_PLANS.starter;
+    const p = profile.data;
+    const screens: ReadonlyArray<StaffScreen> =
+      role === 'owner' ? STAFF_SCREENS : (p?.permissions ?? defaultScreens(role));
     return {
       plan,
       can: (f) => hasFeature(plan, f),
+      canSee: (s) => screens.includes(s),
+      disabled: role !== 'owner' && p?.active === false,
       tenantId,
       uid,
       role,
@@ -97,6 +111,7 @@ export function TenantProvider({ children, loading }: { children: ReactNode; loa
     shifts.data,
     shifts.loading,
     planDoc.data,
+    profile.data,
   ]);
 
   if (!value) return <>{loading}</>;

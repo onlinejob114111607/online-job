@@ -16,6 +16,8 @@ export interface AuthAdmin {
   }): Promise<{ uid: string }>;
   setClaims(uid: string, claims: AppClaims): Promise<void>;
   deleteUser(uid: string): Promise<void>;
+  /** إيقاف/تفعيل دخول الحساب (الموظف المعطّل لا يستطيع تسجيل الدخول أو تجديد جلسته). */
+  setBanned(uid: string, banned: boolean): Promise<void>;
 }
 
 /** المستخدم صاحب الطلب كما يتحقق منه السيرفر من توكن الدخول. */
@@ -73,6 +75,12 @@ export const gotrueAdmin: AuthAdmin = {
   async deleteUser(uid) {
     await gotrue(`/admin/users/${uid}`, { method: 'DELETE' }).catch(() => undefined);
   },
+  async setBanned(uid, banned) {
+    await gotrue(`/admin/users/${uid}`, {
+      method: 'PUT',
+      body: JSON.stringify({ ban_duration: banned ? '876000h' : 'none' }),
+    });
+  },
 };
 
 /**
@@ -95,6 +103,9 @@ export const sqlAuthAdmin: AuthAdmin = {
   },
   async deleteUser(uid) {
     await db()`delete from auth.users where id = ${uid}`;
+  },
+  async setBanned() {
+    // لا يوجد GoTrue محليًا: حالة الحساب تُفرض من profiles.active في السيرفر.
   },
 };
 

@@ -27,6 +27,8 @@ export const invoiceSchema = z
     customerId: idSchema.nullable().default(null),
     pointsEarned: z.number().int().nonnegative().default(0),
     pointsRedeemed: z.number().int().nonnegative().default(0),
+    /** رقم الطاولة (من الطلبات المستقلة) */
+    tableNumber: z.string().nullable().default(null),
   })
   .refine((i) => i.totalPiasters === i.timeChargePiasters + i.ordersPiasters - i.discountPiasters, {
     message: 'إجمالي الفاتورة = الوقت + الطلبات − الخصم',

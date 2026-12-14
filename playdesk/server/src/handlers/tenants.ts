@@ -3,14 +3,16 @@ import {
   DEFAULT_TENANT_SETTINGS,
   TRIAL_DAYS,
   TRIAL_PLAN,
+  roleForScreens,
   type CreateStaffInput,
   type RegisterTenantInput,
+  type UpdateStaffInput,
 } from '@playdesk/shared';
 import { authAdmin } from '../lib/auth';
 import type { AuthUser, Caller } from '../lib/caller';
-import { insert, transaction } from '../lib/db';
+import { insert, transaction, update } from '../lib/db';
 import { fail } from '../lib/errors';
-import { tenantTx } from '../lib/tx';
+import { auditLog, tenantTx } from '../lib/tx';
 import { assertUserLimit } from './subscriptions';
 
 const MAX_DEVICES_ON_REGISTER = 60;
@@ -107,11 +109,12 @@ export async function createStaff(
 ): Promise<{ uid: string }> {
   return tenantTx(caller.tenantId, async (tx) => {
     await assertUserLimit(tx, caller.tenantId);
+    const role = input.permissions ? roleForScreens(input.permissions) : input.role;
     const { uid } = await authAdmin().createUser({
       email: input.email,
       password: input.password,
       displayName: input.displayName,
-      claims: { role: input.role, tenantId: caller.tenantId, agentId: null },
+      claims: { role, tenantId: caller.tenantId, agentId: null },
     });
     try {
       await insert(tx, 'profiles', {
@@ -120,9 +123,10 @@ export async function createStaff(
         phone: null,
         email: input.email,
         tenantId: caller.tenantId,
-        role: input.role,
+        role,
         active: true,
         branchIds: [],
+        permissions: input.permissions ?? null,
       });
     } catch (e) {
       await authAdmin().deleteUser(uid);
@@ -130,4 +134,33 @@ export async function createStaff(
     }
     return { uid };
   });
+}
+
+/** تعديل صلاحيات موظف (الشاشات) أو تعطيله — للمالك فقط. الدور يُشتق من الشاشات. */
+export async function updateStaff(caller: Caller, input: UpdateStaffInput): Promise<{ ok: true }> {
+  const role = roleForScreens(input.permissions);
+  const before = await tenantTx(caller.tenantId, async (tx) => {
+    const [p] = await tx`select role, active, permissions from profiles
+                         where id = ${input.uid} and tenant_id = ${caller.tenantId} for update`;
+    if (!p) fail('not-found', 'الموظف غير موجود');
+    if (p.role === 'owner') fail('permission-denied', 'لا يمكن تعديل حساب المالك');
+    if (input.active && !p.active) await assertUserLimit(tx, caller.tenantId);
+    await update(tx, 'profiles', caller.tenantId, input.uid, {
+      role,
+      active: input.active,
+      permissions: input.permissions,
+    });
+    await auditLog(tx, caller, {
+      action: 'staff.update',
+      targetPath: `profiles/${input.uid}`,
+      before: { role: p.role, active: p.active, permissions: p.permissions },
+      after: { role, active: input.active, permissions: input.permissions },
+    });
+    return { role: String(p.role), active: Boolean(p.active) };
+  });
+  if (before.role !== role) {
+    await authAdmin().setClaims(input.uid, { role, tenantId: caller.tenantId, agentId: null });
+  }
+  if (before.active !== input.active) await authAdmin().setBanned(input.uid, !input.active);
+  return { ok: true };
 }

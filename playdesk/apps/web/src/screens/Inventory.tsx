@@ -7,6 +7,7 @@ import { money } from '../lib/format';
 import { run } from '../lib/run';
 import { Locked } from '../components/Locked';
 import {
+  DeleteButton,
   Button,
   Card,
   Field,
@@ -78,11 +79,15 @@ function InventoryInner() {
               </div>
               <div className="flex gap-2">
                 <Button className="flex-1" onClick={() => setAdjusting(s)}>
-                  {ar.inventory.restock}
+                  {ar.inventory.changeQty}
                 </Button>
                 <Button variant="ghost" onClick={() => setEditing(s)}>
                   {ar.inventory.edit}
                 </Button>
+                <DeleteButton
+                  name={s.name}
+                  onDelete={() => run('deleteStockItem', { stockItemId: s.id }, ar.del.done)}
+                />
               </div>
             </Card>
           ))}
@@ -172,18 +177,27 @@ function StockForm({ item, onClose }: { item: WithId<StockItem> | null; onClose:
 }
 
 function AdjustForm({ item, onClose }: { item: WithId<StockItem>; onClose: () => void }) {
-  const [kind, setKind] = useState<'restock' | 'adjust'>('restock');
+  const [kind, setKind] = useState<'restock' | 'adjust' | 'count'>('restock');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const n = Number(amount);
-  const valid = Number.isFinite(n) && n > 0 && reason.trim().length >= 3;
+  const n = Number(amount.replace(',', '.'));
+  const counting = kind === 'count';
+  // الجرد: الفرق بين الكمية الفعلية والمسجّلة
+  const delta = counting ? Math.round((n - item.qty) * 1000) / 1000 : kind === 'restock' ? n : -n;
+  const why = reason.trim() || (counting ? ar.inventory.countReason : '');
+  const valid =
+    amount.trim() !== '' &&
+    Number.isFinite(n) &&
+    (counting ? n >= 0 : n > 0) &&
+    delta !== 0 &&
+    why.length >= 3;
 
   async function save() {
     setBusy(true);
     const r = await run(
       'adjustStock',
-      { stockItemId: item.id, delta: kind === 'restock' ? n : -n, reason: reason.trim() },
+      { stockItemId: item.id, delta, reason: why },
       ar.inventory.restockDone,
     );
     setBusy(false);
@@ -199,9 +213,17 @@ function AdjustForm({ item, onClose }: { item: WithId<StockItem>; onClose: () =>
           options={[
             { value: 'restock', label: ar.inventory.restock },
             { value: 'adjust', label: ar.inventory.adjust },
+            { value: 'count', label: ar.inventory.count },
           ]}
         />
-        <Field label={`${ar.inventory.amount} (${ar.inventory.units[item.unit]})`}>
+        <p className="text-sm text-white/60">
+          {ar.inventory.current}:{' '}
+          <span className="timer font-bold text-white">{formatQty(item.qty)}</span>{' '}
+          {ar.inventory.units[item.unit]}
+        </p>
+        <Field
+          label={`${counting ? ar.inventory.newQty : ar.inventory.amount} (${ar.inventory.units[item.unit]})`}
+        >
           <TextInput
             inputMode="decimal"
             dir="ltr"

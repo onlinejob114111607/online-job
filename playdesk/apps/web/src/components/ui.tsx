@@ -1,6 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { ar } from '../i18n/ar';
 import { dayParts, parsePounds, poundsText, timeParts } from '../lib/format';
+import { toast } from '../store/toast';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
 
@@ -373,4 +374,57 @@ export function DateInput({
 
 export function Spinner() {
   return <div className="p-10 text-center text-white/50">{ar.common.loading}</div>;
+}
+
+/** زر حذف صغير بأيقونة سلة، مع نافذة تأكيد. disabledReason: يمنع الحذف ويعرض السبب. */
+export function DeleteButton({
+  name,
+  message,
+  disabledReason,
+  onDelete,
+  className = '',
+}: {
+  name: string;
+  message?: string;
+  disabledReason?: string | null;
+  onDelete: () => Promise<unknown> | void;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`${ar.del.button} ${name}`}
+        title={disabledReason ?? ar.del.button}
+        className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-busy/80 hover:bg-busy/10 hover:text-busy ${disabledReason ? 'opacity-40' : ''} ${className}`}
+        onClick={() => (disabledReason ? toast.error(disabledReason) : setOpen(true))}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path
+            d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <Confirm
+        open={open}
+        title={ar.del.title}
+        message={message ?? ar.del.msg(name)}
+        variant="danger"
+        confirmLabel={ar.del.button}
+        onConfirm={async () => {
+          await onDelete();
+        }}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
 }

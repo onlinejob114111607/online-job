@@ -5,7 +5,7 @@ import { paymentMethodSchema } from './schemas/billing';
 import { stockUnitSchema } from './schemas/cafe';
 import { deviceControllerSchema } from './schemas/devices';
 import { deviceCommandActionSchema } from './schemas/smart';
-import { roleSchema } from './schemas/platform';
+import { roleSchema, staffScreenSchema } from './schemas/platform';
 import { billingRoundingSchema, subscriptionStatusSchema } from './schemas/tenant';
 import { billingPeriodSchema, transferMethodSchema } from './schemas/payments';
 import { idSchema, piastersSchema } from './schemas/common';
@@ -55,6 +55,14 @@ export const createStaffInput = z.object({
   email: z.string().trim().email(),
   password: z.string().min(6).max(100),
   role: roleSchema.exclude(['super_admin', 'owner']),
+  /** الشاشات المسموحة؛ إن وُجدت يُشتق الدور منها */
+  permissions: z.array(staffScreenSchema).min(1).max(20).optional(),
+});
+
+export const updateStaffInput = z.object({
+  uid: idSchema,
+  permissions: z.array(staffScreenSchema).min(1).max(20),
+  active: z.boolean(),
 });
 
 export const openShiftInput = z.object({
@@ -118,6 +126,13 @@ export const cancelSessionInput = z.object({
 export const addOrderInput = z.object({
   ...opMeta,
   sessionId: idSchema.nullable(),
+  /** رقم الطاولة للطلب المستقل فقط (يُتجاهل مع الجلسة) */
+  tableNumber: z
+    .string()
+    .trim()
+    .max(20)
+    .nullish()
+    .transform((v) => (v ? v : null)),
   items: z
     .array(z.object({ itemId: idSchema, qty: z.number().int().min(1).max(100) }))
     .min(1)
@@ -266,6 +281,16 @@ export const addExpenseInput = z.object({
   note: z.string().trim().max(300).default(''),
 });
 
+export const deleteStockItemInput = z.object({
+  ...opMeta,
+  stockItemId: idSchema,
+});
+
+export const adminDeleteTenantInput = z.object({
+  tenantId: idSchema,
+  confirmName: z.string().trim().min(1).max(200),
+});
+
 export const deleteExpenseInput = z.object({
   ...opMeta,
   expenseId: idSchema,
@@ -347,6 +372,9 @@ export type SaveReservationInput = z.input<typeof saveReservationInput>;
 export type SetReservationStatusInput = z.infer<typeof setReservationStatusInput>;
 export type AddExpenseInput = z.input<typeof addExpenseInput>;
 export type DeleteExpenseInput = z.infer<typeof deleteExpenseInput>;
+export type UpdateStaffInput = z.infer<typeof updateStaffInput>;
+export type DeleteStockItemInput = z.infer<typeof deleteStockItemInput>;
+export type AdminDeleteTenantInput = z.infer<typeof adminDeleteTenantInput>;
 
 export type CreateDeviceInput = z.infer<typeof createDeviceInput>;
 export type SubmitPaymentRequestInput = z.input<typeof submitPaymentRequestInput>;
@@ -371,6 +399,9 @@ export type PayInput = z.input<typeof payInput>;
 export interface CallableInputs {
   registerTenant: RegisterTenantInput;
   createStaff: CreateStaffInput;
+  updateStaff: UpdateStaffInput;
+  deleteStockItem: DeleteStockItemInput;
+  adminDeleteTenant: AdminDeleteTenantInput;
   openShift: OpenShiftInput;
   closeShift: CloseShiftInput;
   startSession: StartSessionInput;
@@ -408,6 +439,9 @@ export interface CallableInputs {
 export interface CallableOutputs {
   registerTenant: { tenantId: string };
   createStaff: { uid: string };
+  updateStaff: { ok: true };
+  deleteStockItem: { ok: true };
+  adminDeleteTenant: { tenants: number; users: number };
   openShift: { shiftId: string };
   closeShift: { expectedCashPiasters: number; differencePiasters: number };
   startSession: { sessionId: string };
