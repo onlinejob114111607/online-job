@@ -7,6 +7,7 @@ import { money } from '../lib/format';
 import { run } from '../lib/run';
 import { Locked } from '../components/Locked';
 import {
+  DeleteButton,
   Button,
   Card,
   Field,
@@ -83,6 +84,10 @@ function InventoryInner() {
                 <Button variant="ghost" onClick={() => setEditing(s)}>
                   {ar.inventory.edit}
                 </Button>
+                <DeleteButton
+                  name={s.name}
+                  onDelete={() => run('deleteStockItem', { stockItemId: s.id }, ar.del.done)}
+                />
               </div>
             </Card>
           ))}

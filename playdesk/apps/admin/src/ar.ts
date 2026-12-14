@@ -50,6 +50,12 @@ export const ar = {
     until: 'حتى',
     empty: 'لا توجد محلات',
     confirmSuspend: (n: string) => `إيقاف اشتراك «${n}»؟ سيصبح المحل للقراءة فقط.`,
+    delete: 'حذف المحل',
+    confirmDelete: (n: string, branches: number) =>
+      `⚠️ حذف «${n}»${branches ? ` ومعه ${branches} فروع` : ''} نهائيًا؟\n\nسيُحذف كل شيء: الأجهزة، الجلسات، الفواتير، التقارير، وحسابات المالك والموظفين. لا يمكن التراجع.`,
+    typeName: (n: string) => `للتأكيد اكتب اسم المحل كما هو:\n${n}`,
+    nameMismatch: 'الاسم غير مطابق — لم يُحذف شيء.',
+    deleted: (t: number, u: number) => `تم الحذف: ${t} محل، ${u} حساب.`,
   },
   payments: {
     tenant: 'المحل',

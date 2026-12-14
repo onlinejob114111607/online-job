@@ -4,6 +4,7 @@ import {
   addOrderInput,
   adjustStockInput,
   adminReviewPaymentInput,
+  adminDeleteTenantInput,
   adminSetSubscriptionInput,
   cancelOrderInput,
   cancelSessionInput,
@@ -15,6 +16,7 @@ import {
   createPrintJobInput,
   createStaffInput,
   deleteExpenseInput,
+  deleteStockItemInput,
   extendSessionInput,
   listBranchesInput,
   openShiftInput,
@@ -32,13 +34,21 @@ import {
   switchBranchInput,
   testDeviceInput,
   transferSessionInput,
+  updateStaffInput,
+  type StaffScreen,
   type CallableName,
 } from '@playdesk/shared';
 import { verifyAccessToken, type AuthUser } from './lib/auth';
-import { requireSignedIn, requireSuperAdmin, requireTenantCaller, type Caller } from './lib/caller';
+import {
+  assertStaffAccess,
+  requireSignedIn,
+  requireSuperAdmin,
+  requireTenantCaller,
+  type Caller,
+} from './lib/caller';
 import { env } from './lib/env';
 import { AppError, fail, toAppError } from './lib/errors';
-import { createStaff, registerTenant } from './handlers/tenants';
+import { createStaff, registerTenant, updateStaff } from './handlers/tenants';
 import { closeShift, openShift } from './handlers/shifts';
 import * as S from './handlers/sessions';
 import { addOrder, cancelOrder } from './handlers/orders';
@@ -61,8 +71,14 @@ function tenantOp<S extends z.ZodTypeAny>(
   schema: S,
   roles: Roles,
   fn: (caller: Caller, input: z.output<S>) => Promise<unknown>,
+  screen?: StaffScreen,
 ): Handler {
-  return async (user, data) => fn(requireTenantCaller(user, roles), schema.parse(data));
+  return async (user, data) => {
+    const caller = requireTenantCaller(user, roles);
+    const input = schema.parse(data);
+    await assertStaffAccess(caller, screen);
+    return fn(caller, input);
+  };
 }
 
 /** عملية لصاحب النظام فقط. */
@@ -78,6 +94,7 @@ export const operations: Record<CallableName, Handler> = {
   registerTenant: async (user, data) =>
     registerTenant(requireSignedIn(user), registerTenantInput.parse(data)),
   createStaff: tenantOp(createStaffInput, OWNER, createStaff),
+  updateStaff: tenantOp(updateStaffInput, OWNER, updateStaff),
   openShift: tenantOp(openShiftInput, ALL, openShift),
   closeShift: tenantOp(closeShiftInput, ALL, closeShift),
   startSession: tenantOp(startSessionInput, ALL, S.startSession),
@@ -91,20 +108,32 @@ export const operations: Record<CallableName, Handler> = {
   cancelOrder: tenantOp(cancelOrderInput, ALL, cancelOrder),
   pay: tenantOp(payInput, ALL, pay),
   // المرحلة 2
-  createDevice: tenantOp(createDeviceInput, MANAGERIAL, Sub.createDevice),
+  createDevice: tenantOp(createDeviceInput, MANAGERIAL, Sub.createDevice, 'settings'),
   submitPaymentRequest: tenantOp(submitPaymentRequestInput, OWNER, Sub.submitPaymentRequest),
   adminReviewPayment: adminOp(adminReviewPaymentInput, Sub.adminReviewPayment),
   adminSetSubscription: adminOp(adminSetSubscriptionInput, Sub.adminSetSubscription),
+  adminDeleteTenant: adminOp(adminDeleteTenantInput, Sub.adminDeleteTenant),
   // المرحلة 3
-  saveStockItem: tenantOp(saveStockItemInput, MANAGERIAL, Inv.saveStockItem),
-  adjustStock: tenantOp(adjustStockInput, MANAGERIAL, Inv.adjustStock),
-  addExpense: tenantOp(addExpenseInput, MANAGERIAL, Inv.addExpense),
+  saveStockItem: tenantOp(saveStockItemInput, MANAGERIAL, Inv.saveStockItem, 'inventory'),
+  adjustStock: tenantOp(adjustStockInput, MANAGERIAL, Inv.adjustStock, 'inventory'),
+  deleteStockItem: tenantOp(deleteStockItemInput, MANAGERIAL, Inv.deleteStockItem, 'inventory'),
+  addExpense: tenantOp(addExpenseInput, MANAGERIAL, Inv.addExpense, 'expenses'),
   deleteExpense: tenantOp(deleteExpenseInput, OWNER, Inv.deleteExpense),
-  saveReservation: tenantOp(saveReservationInput, ALL, Res.saveReservation),
-  setReservationStatus: tenantOp(setReservationStatusInput, ALL, Res.setReservationStatus),
+  saveReservation: tenantOp(saveReservationInput, ALL, Res.saveReservation, 'reservations'),
+  setReservationStatus: tenantOp(
+    setReservationStatusInput,
+    ALL,
+    Res.setReservationStatus,
+    'reservations',
+  ),
   // المرحلة 4
-  setDeviceController: tenantOp(setDeviceControllerInput, MANAGERIAL, Smart.setDeviceController),
-  testDevice: tenantOp(testDeviceInput, MANAGERIAL, Smart.testDevice),
+  setDeviceController: tenantOp(
+    setDeviceControllerInput,
+    MANAGERIAL,
+    Smart.setDeviceController,
+    'settings',
+  ),
+  testDevice: tenantOp(testDeviceInput, MANAGERIAL, Smart.testDevice, 'settings'),
   createPairingCode: tenantOp(createPairingCodeInput, OWNER, Smart.createPairingCode),
   removeAgent: tenantOp(removeAgentInput, OWNER, Smart.removeAgent),
   /** بدون تسجيل دخول: الوكيل يقدّم كود الاقتران */

@@ -33,6 +33,20 @@ export function Tenants() {
     }
   }
 
+  async function remove(id: string, name: string, branches: number) {
+    if (!confirm(ar.tenants.confirmDelete(name, branches))) return;
+    const typed = prompt(ar.tenants.typeName(name));
+    if (typed === null) return;
+    if (typed.trim() !== name.trim()) {
+      alert(ar.tenants.nameMismatch);
+      return;
+    }
+    await act(id, async () => {
+      const r = await call('adminDeleteTenant', { tenantId: id, confirmName: typed });
+      alert(ar.tenants.deleted(r.tenants, r.users));
+    });
+  }
+
   const q = search.trim();
   const branchCount: Record<string, number> = {};
   rows.forEach((t) => {
@@ -96,6 +110,7 @@ export function Tenants() {
                 end={end}
                 busy={busy === t.id}
                 set={set}
+                onDelete={() => void remove(t.id, t.name, branchCount[t.id] ?? 0)}
                 full
               />
             </div>
@@ -154,6 +169,7 @@ export function Tenants() {
                       end={end}
                       busy={busy === t.id}
                       set={set}
+                      onDelete={() => void remove(t.id, t.name, branchCount[t.id] ?? 0)}
                     />
                   </td>
                 </tr>
@@ -199,6 +215,7 @@ function Actions({
   end,
   busy,
   set,
+  onDelete,
   full,
 }: {
   name: string;
@@ -206,6 +223,7 @@ function Actions({
   end: number;
   busy: boolean;
   set: (patch: SetPatch) => Promise<void>;
+  onDelete: () => void;
   /** موبايل: أزرار بعرض الكرت */
   full?: boolean;
 }) {
@@ -242,6 +260,14 @@ function Actions({
           {ar.tenants.suspend}
         </Button>
       )}
+      <Button
+        variant="ghost"
+        className={`${size} !text-red-400`}
+        disabled={busy}
+        onClick={onDelete}
+      >
+        🗑 {ar.tenants.delete}
+      </Button>
     </div>
   );
 }

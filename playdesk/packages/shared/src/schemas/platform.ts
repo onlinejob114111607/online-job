@@ -31,6 +31,38 @@ export const planSchema = z.object({
 
 export const roleSchema = z.enum(['super_admin', 'owner', 'manager', 'cashier']);
 
+/** الشاشات التي يحدد المالك وصول الموظف إليها. */
+export const STAFF_SCREENS = [
+  'devices',
+  'cafe',
+  'reservations',
+  'shift',
+  'customers',
+  'inventory',
+  'expenses',
+  'report',
+  'audit',
+  'settings',
+] as const;
+export const staffScreenSchema = z.enum(STAFF_SCREENS);
+export type StaffScreen = z.infer<typeof staffScreenSchema>;
+/** اختيار أي منها يجعل الموظف «مديرًا» (صلاحيات كتابة إدارية). */
+export const MANAGER_SCREENS: ReadonlyArray<StaffScreen> = [
+  'inventory',
+  'expenses',
+  'report',
+  'audit',
+  'settings',
+];
+/** الشاشات الافتراضية لكل دور عند عدم تحديد صلاحيات. */
+export function defaultScreens(role: 'manager' | 'cashier'): StaffScreen[] {
+  return role === 'manager'
+    ? [...STAFF_SCREENS]
+    : ['devices', 'cafe', 'reservations', 'shift', 'customers'];
+}
+export const roleForScreens = (s: ReadonlyArray<StaffScreen>): 'manager' | 'cashier' =>
+  s.some((x) => MANAGER_SCREENS.includes(x)) ? 'manager' : 'cashier';
+
 export const userSchema = z
   .object({
     displayName: z.string().min(1),
@@ -42,6 +74,8 @@ export const userSchema = z
     createdAt: timestampSchema,
     /** المرحلة 5: فروع المالك (يتنقل بينها عبر switchBranch) */
     branchIds: z.array(idSchema).default([]),
+    /** شاشات الموظف التي حددها المالك؛ null = الافتراضي حسب الدور */
+    permissions: z.array(staffScreenSchema).nullable().default(null),
   })
   .refine((u) => (u.role === 'super_admin') === (u.tenantId === null), {
     message: 'super_admin فقط بلا tenantId، وباقي الأدوار يجب أن تنتمي لمحل',

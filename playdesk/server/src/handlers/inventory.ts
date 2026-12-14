@@ -4,6 +4,7 @@ import {
   stockItemSchema,
   type AdjustStockInput,
   type DeleteExpenseInput,
+  type DeleteStockItemInput,
   type addExpenseInput,
   type saveStockItemInput,
 } from '@playdesk/shared';
@@ -71,6 +72,30 @@ export function adjustStock(caller: Caller, input: AdjustStockInput) {
       reason: input.reason,
     });
     return { qty };
+  });
+}
+
+/** حذف صنف مخزون: المنيو المرتبط به يُفصل تلقائيًا (on delete set null)، والطلبات القديمة تحتفظ بلقطتها. */
+export function deleteStockItem(caller: Caller, input: DeleteStockItemInput) {
+  return runOp(caller, 'deleteStockItem', input, async ({ tx }) => {
+    const item = await getParsed(
+      tx,
+      'stock_items',
+      caller.tenantId,
+      input.stockItemId,
+      stockItemSchema,
+    );
+    if (!item) fail('not-found', 'صنف المخزون غير موجود');
+    await tx`update menu_items set stock_qty_per_unit = 0
+             where tenant_id = ${caller.tenantId} and stock_item_id = ${input.stockItemId}`;
+    await tx`delete from stock_items where tenant_id = ${caller.tenantId} and id = ${input.stockItemId}`;
+    await auditLog(tx, caller, {
+      action: 'stock.delete',
+      targetPath: `stock_items/${input.stockItemId}`,
+      before: { name: item.name, qty: item.qty },
+      after: null,
+    });
+    return { ok: true as const };
   });
 }
 

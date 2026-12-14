@@ -5,7 +5,7 @@ import { useAuth } from './store/auth';
 import { TenantProvider, useTenant } from './store/tenant';
 import { useQueue } from './store/queue';
 import { useToast } from './store/toast';
-import { Button, Spinner } from './components/ui';
+import { Button, EmptyState, Spinner } from './components/ui';
 import { Login } from './screens/Login';
 import { Onboarding } from './screens/Onboarding';
 import { CloseShift, OpenShift } from './screens/Shift';
@@ -66,24 +66,31 @@ function ShiftGate() {
 const PRIMARY: Screen[] = ['devices', 'cafe', 'reservations', 'shift'];
 
 function Shell() {
-  const { tenant, isManagerial, isOwner, role, can } = useTenant();
+  const { tenant, isManagerial, isOwner, role, can, canSee, disabled } = useTenant();
   const { logout, user } = useAuth();
   const { screen, go: setScreen } = useNav();
   const [moreOpen, setMoreOpen] = useState(false);
   useCommandFailureAlerts();
+  const staffNav = (
+    [
+      'devices',
+      'cafe',
+      'reservations',
+      'shift',
+      ...(can('loyalty') ? (['customers'] as const) : []),
+      ...(isManagerial ? (['inventory', 'expenses', 'report', 'audit', 'settings'] as const) : []),
+    ] as const
+  ).filter((s) => canSee(s));
   const nav: Screen[] = [
     ...(isOwner && can('ownerApp') ? (['owner'] as const) : []),
-    'devices',
-    'cafe',
-    'reservations',
-    'shift',
-    ...(can('loyalty') ? (['customers'] as const) : []),
-    ...(isManagerial ? (['inventory', 'expenses', 'report', 'audit', 'settings'] as const) : []),
+    ...staffNav,
     ...(isOwner ? (['subscription'] as const) : []),
   ];
+  const allowed = (s: Screen) => nav.includes(s);
+  const current: Screen | undefined = allowed(screen) ? screen : nav[0];
   const primary = nav.length <= 5 ? nav : nav.filter((s) => PRIMARY.includes(s));
   const rest = nav.filter((s) => !primary.includes(s));
-  const restActive = rest.includes(screen);
+  const restActive = current !== undefined && rest.includes(current);
 
   return (
     <div className="min-h-screen">
@@ -100,7 +107,7 @@ function Shell() {
               onClick={() => setScreen(s)}
               title={ar.nav[s]}
               className={`flex w-full flex-col items-center gap-1 rounded-xl px-2 py-2 text-[11px] font-semibold lg:flex-row lg:gap-3 lg:px-3 lg:text-base ${
-                screen === s
+                current === s
                   ? 'bg-primary/15 text-primary'
                   : 'text-white/60 hover:bg-white/5 hover:text-white'
               }`}
@@ -136,18 +143,24 @@ function Shell() {
           <SubscriptionBanner />
         </header>
         <main className="mx-auto max-w-6xl p-3 pb-28 sm:p-4 md:pb-8">
-          {screen === 'devices' && <Devices />}
-          {screen === 'cafe' && <Cafe />}
-          {screen === 'shift' && <CloseShift />}
-          {screen === 'report' && isManagerial && <Report />}
-          {screen === 'settings' && isManagerial && <Settings />}
-          {screen === 'subscription' && isOwner && <Subscription />}
-          {screen === 'reservations' && <Reservations />}
-          {screen === 'inventory' && isManagerial && <Inventory />}
-          {screen === 'expenses' && isManagerial && <Expenses />}
-          {screen === 'audit' && isManagerial && <Audit />}
-          {screen === 'customers' && <Customers />}
-          {screen === 'owner' && isOwner && <Owner />}
+          {disabled ? (
+            <EmptyState text={ar.staff.disabled} />
+          ) : (
+            <>
+              {current === 'devices' && <Devices />}
+              {current === 'cafe' && <Cafe />}
+              {current === 'shift' && <CloseShift />}
+              {current === 'report' && <Report />}
+              {current === 'settings' && <Settings />}
+              {current === 'subscription' && <Subscription />}
+              {current === 'reservations' && <Reservations />}
+              {current === 'inventory' && <Inventory />}
+              {current === 'expenses' && <Expenses />}
+              {current === 'audit' && <Audit />}
+              {current === 'customers' && <Customers />}
+              {current === 'owner' && <Owner />}
+            </>
+          )}
         </main>
       </div>
 
@@ -158,7 +171,7 @@ function Shell() {
             key={s}
             icon={s}
             label={ar.nav[s]}
-            active={screen === s && !moreOpen}
+            active={current === s && !moreOpen}
             onClick={() => {
               setMoreOpen(false);
               setScreen(s);
@@ -168,7 +181,7 @@ function Shell() {
         {rest.length > 0 && (
           <TabButton
             icon="more"
-            label={restActive ? ar.nav[screen] : ar.navMore}
+            label={restActive ? ar.nav[current ?? 'devices'] : ar.navMore}
             active={restActive || moreOpen}
             onClick={() => setMoreOpen((o) => !o)}
           />
@@ -192,7 +205,7 @@ function Shell() {
                     setMoreOpen(false);
                   }}
                   className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-sm font-semibold ${
-                    screen === s
+                    current === s
                       ? 'border-primary bg-primary/15 text-primary'
                       : 'border-border bg-white/5 text-white/80'
                   }`}

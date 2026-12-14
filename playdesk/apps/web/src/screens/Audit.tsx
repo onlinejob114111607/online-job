@@ -33,6 +33,11 @@ function show(field: string, v: unknown): string {
     return `${ar.playMode.single} ${money(r.single ?? 0)} · ${ar.playMode.multi} ${money(r.multi ?? 0)}`;
   }
   if (field === 'price' && typeof v === 'number') return money(v);
+  if (field === 'role' && typeof v === 'string')
+    return ar.settings.roles[v as keyof typeof ar.settings.roles] ?? v;
+  if (field === 'active' && typeof v === 'boolean') return v ? ar.common.active : ar.staff.inactive;
+  if (field === 'permissions' && Array.isArray(v))
+    return v.map((x) => ar.nav[x as keyof typeof ar.nav] ?? String(x)).join('، ');
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
   return '';
 }
@@ -80,11 +85,14 @@ export function Audit() {
   const itemNames = byId(items.data);
 
   /** اسم العنصر المتأثر من مساره (جدول/معرّف). */
-  function target(path: string): string | null {
+  function target(path: string, log?: AuditLog): string | null {
     const [table, id = ''] = path.split('/');
+    const oldName = (log?.before as { name?: unknown } | null)?.name;
     switch (table) {
+      case 'profiles':
+        return names[id] ?? null;
       case 'stock_items':
-        return stockNames[id] ?? ar.audit.deletedItem;
+        return stockNames[id] ?? (typeof oldName === 'string' ? oldName : ar.audit.deletedItem);
       case 'menu_items':
         return itemNames[id] ?? ar.audit.deletedItem;
       case 'device_types':
@@ -129,7 +137,7 @@ export function Audit() {
           {/* موبايل: كروت */}
           <div className="space-y-3 md:hidden">
             {logs.data.map((l) => {
-              const t = target(l.targetPath);
+              const t = target(l.targetPath, l);
               return (
                 <Card key={l.id} className="space-y-1 text-sm">
                   <div className="flex items-start justify-between gap-2">
@@ -168,7 +176,7 @@ export function Audit() {
                       {dateTime(toMillis(l.at))}
                     </td>
                     <td className="p-2 font-bold">{ar.audit.actions[l.action] ?? l.action}</td>
-                    <td className="p-2 text-primary">{target(l.targetPath) ?? '—'}</td>
+                    <td className="p-2 text-primary">{target(l.targetPath, l) ?? '—'}</td>
                     <td className="p-2">{details(l)}</td>
                     <td className="p-2">{names[l.actorUid] ?? l.actorUid}</td>
                     <td className="p-2 text-white/70">{l.reason ?? '—'}</td>

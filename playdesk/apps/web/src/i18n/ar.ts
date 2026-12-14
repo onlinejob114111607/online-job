@@ -88,6 +88,28 @@ export const ar = {
     owner: 'لوحة المالك',
   },
   navMore: 'المزيد',
+  staff: {
+    disabled: 'حسابك موقوف حاليًا — راجع صاحب المحل.',
+    screens: 'الشاشات المسموحة',
+    screensHint: 'اختيار المخزون أو المصاريف أو التقارير أو السجل أو الإعدادات يجعله «مدير».',
+    edit: 'تعديل الصلاحيات',
+    deactivate: 'إيقاف الحساب',
+    activate: 'تفعيل الحساب',
+    inactive: 'موقوف',
+    deactivateMsg: (n: string) =>
+      `إيقاف حساب «${n}»؟ لن يستطيع الدخول، وتبقى كل فواتيره وتقاريره كما هي. يمكنك تفعيله لاحقًا.`,
+    reloginHint: 'إذا تغيّر دوره (كاشير ↔ مدير) يسجّل خروج ودخول ليُطبَّق.',
+  },
+  del: {
+    button: 'حذف',
+    title: 'تأكيد الحذف',
+    msg: (n: string) => `حذف «${n}» نهائيًا؟ الفواتير والتقارير القديمة تبقى كما هي.`,
+    category: (n: string, items: number) =>
+      `حذف قسم «${n}»${items ? ` ومعه ${items} صنف من المنيو` : ''} نهائيًا؟ الفواتير القديمة تبقى.`,
+    deviceBusy: 'الجهاز مشغول — أنهِ الجلسة أولًا',
+    typeInUse: 'هذا النوع عليه أجهزة — احذفها أو انقلها لنوع آخر أولًا',
+    done: 'تم الحذف',
+  },
   devices: {
     title: 'الأجهزة',
     status: { available: 'متاح', busy: 'مشغول', reserved: 'محجوز', maintenance: 'صيانة' },
@@ -383,6 +405,10 @@ export const ar = {
       amountPiasters: 'المبلغ',
       price: 'السعر',
       rates: 'سعر الساعة',
+      name: 'الاسم',
+      role: 'الدور',
+      active: 'الحالة',
+      permissions: 'الشاشات',
     } as Record<string, string>,
     statusNames: {
       open: 'مفتوح',
@@ -404,6 +430,8 @@ export const ar = {
       'stock.restock': 'توريد مخزون',
       'stock.adjust': 'تسوية مخزون',
       'stock.cost': 'تغيير تكلفة صنف',
+      'stock.delete': 'حذف صنف مخزون',
+      'staff.update': 'تعديل صلاحيات موظف',
       'expense.delete': 'حذف مصروف',
       'reservation.cancelled': 'إلغاء حجز',
       'reservation.no_show': 'عدم حضور حجز',

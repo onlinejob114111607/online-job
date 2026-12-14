@@ -120,7 +120,7 @@ function ReservationsInner() {
         <div className="grid gap-4 lg:grid-cols-2">
           {Object.entries(byDevice).map(([deviceId, rs]) => (
             <Card key={deviceId} className="space-y-2">
-              <h2 className="font-bold">{deviceById[deviceId]?.label ?? deviceId}</h2>
+              <h2 className="font-bold">{deviceById[deviceId]?.label ?? ar.audit.deletedItem}</h2>
               {rs.map((r) => {
                 const open = r.status === 'pending' || r.status === 'confirmed';
                 const device = deviceById[r.deviceId];

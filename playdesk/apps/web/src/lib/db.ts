@@ -364,7 +364,8 @@ export async function updateRow(ref: TableRef, id: string, patch: Record<string,
 export async function deleteRow(ref: TableRef, id: string): Promise<void> {
   let q = supabase().from(ref.table).delete().eq('id', id);
   if (ref.tenantId) q = q.eq('tenant_id', ref.tenantId);
-  const { error } = await q;
+  const { data, error } = await q.select('id');
   if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error(ar.errors.permission);
   invalidate(ref.table);
 }
