@@ -67,6 +67,7 @@ export function pay(caller: Caller, input: PayParams) {
     const orderRows = await getMany(tx, 'orders', caller.tenantId, [...orderIds]);
     let ordersPiasters = 0;
     const billedIds: string[] = [];
+    const tables = new Set<string>();
     for (const id of orderIds) {
       const row = orderRows.get(id);
       if (!row) fail('not-found', 'طلب غير موجود');
@@ -78,6 +79,7 @@ export function pay(caller: Caller, input: PayParams) {
       }
       ordersPiasters += order.totalPiasters;
       billedIds.push(id);
+      if (order.tableNumber) tables.add(order.tableNumber);
     }
 
     const subtotal = timeChargePiasters + ordersPiasters;
@@ -152,6 +154,7 @@ export function pay(caller: Caller, input: PayParams) {
       businessDay,
       paidAt: new Date(at),
       cashierUid: caller.uid,
+      tableNumber: tables.size ? [...tables].join('، ').slice(0, 20) : null,
     });
     const invoiceId = String(invoice.id);
     for (const id of billedIds) {

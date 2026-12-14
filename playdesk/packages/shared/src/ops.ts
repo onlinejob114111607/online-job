@@ -118,6 +118,13 @@ export const cancelSessionInput = z.object({
 export const addOrderInput = z.object({
   ...opMeta,
   sessionId: idSchema.nullable(),
+  /** رقم الطاولة للطلب المستقل فقط (يُتجاهل مع الجلسة) */
+  tableNumber: z
+    .string()
+    .trim()
+    .max(20)
+    .nullish()
+    .transform((v) => (v ? v : null)),
   items: z
     .array(z.object({ itemId: idSchema, qty: z.number().int().min(1).max(100) }))
     .min(1)

@@ -314,6 +314,28 @@ describe('الطلبات والفواتير', () => {
   });
 });
 
+describe('رقم الطاولة', () => {
+  it('يُحفظ على الطلب المستقل وينتقل للفاتورة', async () => {
+    const t = await setupTenant();
+    const o = await addOrder(t.cashier, {
+      ...op(),
+      sessionId: null,
+      tableNumber: '7',
+      items: [{ itemId: t.menu.coffee, qty: 1 }],
+    });
+    expect((await doc('orders', o.orderId))?.tableNumber).toBe('7');
+    const r = await pay(t.cashier, {
+      ...op(),
+      shiftId: t.cashierShiftId,
+      sessionId: null,
+      orderIds: [o.orderId],
+      discountPiasters: 0,
+      paymentMethod: 'cash',
+    });
+    expect((await doc('invoices', r.invoiceId))?.tableNumber).toBe('7');
+  });
+});
+
 describe('الورديات', () => {
   it('إغلاق الوردية: المتوقع = الافتتاحي + الكاش فقط', async () => {
     const t = await setupTenant();

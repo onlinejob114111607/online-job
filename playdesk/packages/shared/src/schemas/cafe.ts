@@ -51,6 +51,8 @@ export const orderSchema = z
     /** المرحلة 3: تُضبط عند الدفع للتقارير */
     invoiceId: idSchema.nullable().default(null),
     businessDay: businessDaySchema.nullable().default(null),
+    /** رقم الطاولة للطلب المستقل (بدون جهاز) */
+    tableNumber: z.string().nullable().default(null),
   })
   .refine((o) => o.totalPiasters === orderTotal(o.items), {
     message: 'إجمالي الطلب لا يطابق مجموع الأصناف',

@@ -28,7 +28,10 @@ export async function getMany(
 }
 
 /** إضافة طلب كافيه لجلسة أو كطلب مستقل. الأسعار تُقرأ من المنيو على السيرفر. */
-export function addOrder(caller: Caller, input: AddOrderInput) {
+export function addOrder(
+  caller: Caller,
+  input: Omit<AddOrderInput, 'tableNumber'> & { tableNumber?: string | null },
+) {
   return runOp(caller, 'addOrder', input, async ({ tx, at, tenant }) => {
     assertCanOperate(tenant);
 
@@ -89,6 +92,7 @@ export function addOrder(caller: Caller, input: AddOrderInput) {
       createdAt: new Date(at),
       invoiceId: null,
       businessDay: null,
+      tableNumber: input.sessionId ? null : (input.tableNumber ?? null),
     });
     const orderId = String(row.id);
     await applyStock(tx, caller.tenantId, items, -1);

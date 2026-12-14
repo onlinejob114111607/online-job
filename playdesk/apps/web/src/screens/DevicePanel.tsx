@@ -391,7 +391,7 @@ function ActiveSession({
         <OrderPicker
           submitLabel={ar.cafe.submit}
           onSubmit={async (items) => {
-            const r = await run('addOrder', { sessionId: session.id, items }, ar.cafe.added);
+            const r = await run('addOrder', { sessionId: session.id, tableNumber: null, items }, ar.cafe.added);
             if (r) setDialog(null);
             return r !== null;
           }}

@@ -50,6 +50,7 @@ export function renderReceiptRaster(
   center(tenantName, 40, true);
   center(`${ar.receipt.title} ${ar.receipt.number} ${r.number}`, 26);
   center(dateTime(r.paidAt), 24);
+  if (r.tableNumber) center(`${ar.cafe.table} ${r.tableNumber}`, 34, true);
   line();
   if (r.deviceLabel) row(r.deviceLabel, money(r.timePiasters));
   for (const o of r.orders) row(`${o.name} × ${o.qty}`, money(o.qty * o.unitPricePiasters));

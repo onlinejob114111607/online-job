@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { businessDayOf, expenseSchema, reportRange, toMillis } from '@playdesk/shared';
 import { ar } from '../i18n/ar';
 import { useTenant } from '../store/tenant';
-import { orderBy, paths, useCollection, where } from '../lib/db';
+import { limit, orderBy, paths, useCollection, where } from '../lib/db';
 import { dateTime, money } from '../lib/format';
 import { run } from '../lib/run';
 import {
@@ -37,7 +37,19 @@ export function Expenses() {
     ],
     [from, to],
   );
+  // أنواع مخصصة استُخدمت سابقًا تظهر مع الأنواع الافتراضية
+  const recent = useCollection(
+    paths.expenses(tenantId),
+    expenseSchema,
+    [orderBy('createdAt', 'desc'), limit(200)],
+    [],
+  );
+  const types = [
+    ...new Set<string>([...ar.expenses.categories, ...recent.data.map((e) => e.category)]),
+  ];
   const [category, setCategory] = useState<string>(ar.expenses.categories[0] ?? '');
+  const [custom, setCustom] = useState<string | null>(null);
+  const chosen = custom !== null ? custom.trim() : category;
   const [amount, setAmount] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,13 +61,17 @@ export function Expenses() {
     setBusy(true);
     const r = await run(
       'addExpense',
-      { category, amountPiasters: amount, note: note.trim() },
+      { category: chosen, amountPiasters: amount, note: note.trim() },
       ar.expenses.saved,
     );
     setBusy(false);
     if (r) {
       setAmount(null);
       setNote('');
+      if (custom !== null) {
+        setCategory(chosen);
+        setCustom(null);
+      }
     }
   }
 
@@ -65,16 +81,35 @@ export function Expenses() {
       <Card className="space-y-3">
         <h2 className="font-bold">{ar.expenses.add}</h2>
         <div className="flex flex-wrap gap-2">
-          {ar.expenses.categories.map((c) => (
+          {types.map((c) => (
             <button
               key={c}
-              onClick={() => setCategory(c)}
-              className={`rounded-full border px-3 ${category === c ? 'border-primary bg-primary/15 text-primary' : 'border-border text-white/70'}`}
+              onClick={() => {
+                setCategory(c);
+                setCustom(null);
+              }}
+              className={`rounded-full border px-3 ${custom === null && category === c ? 'border-primary bg-primary/15 text-primary' : 'border-border text-white/70'}`}
             >
               {c}
             </button>
           ))}
+          <button
+            onClick={() => setCustom('')}
+            className={`rounded-full border border-dashed px-3 ${custom !== null ? 'border-primary bg-primary/15 text-primary' : 'border-border text-white/70'}`}
+          >
+            {ar.expenses.newType}
+          </button>
         </div>
+        {custom !== null && (
+          <Field label={ar.expenses.typeName}>
+            <TextInput
+              autoFocus
+              maxLength={40}
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+            />
+          </Field>
+        )}
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={ar.expenses.amount}>
             <MoneyInput value={amount} onChange={setAmount} />
@@ -83,7 +118,12 @@ export function Expenses() {
             <TextInput value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
           <div className="flex items-end">
-            <Button className="w-full" busy={busy} disabled={!amount} onClick={() => void add()}>
+            <Button
+              className="w-full"
+              busy={busy}
+              disabled={!amount || !chosen}
+              onClick={() => void add()}
+            >
               {ar.expenses.add}
             </Button>
           </div>
