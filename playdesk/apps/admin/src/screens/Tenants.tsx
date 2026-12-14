@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { extendPeriodEnd, toMillis, type SubscriptionStatus } from '@playdesk/shared';
+import { extendPeriodEnd, toMillis, type Plan, type SubscriptionStatus } from '@playdesk/shared';
 import { ar } from '../ar';
 import { usePlans, useTenants } from '../data';
 import { call } from '../supabase';
@@ -9,6 +9,12 @@ const dateFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
   dateStyle: 'medium',
   timeZone: 'Africa/Cairo',
 });
+
+interface SetPatch {
+  status?: SubscriptionStatus;
+  planId?: string;
+  currentPeriodEnd?: number;
+}
 
 export function Tenants() {
   const { rows, loading } = useTenants();
@@ -41,13 +47,63 @@ export function Tenants() {
   return (
     <Card className="space-y-3">
       <input
-        className={`${inputClass} max-w-sm`}
+        className={`${inputClass} md:max-w-sm`}
         placeholder={ar.tenants.search}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
       {list.length === 0 && <div className="text-white/50">{ar.tenants.empty}</div>}
-      <div className="overflow-x-auto">
+      {/* موبايل: كروت */}
+      <div className="space-y-3 md:hidden">
+        {list.map((t) => {
+          const sub = t.subscription;
+          const end = toMillis(sub.currentPeriodEnd);
+          const set = (patch: SetPatch) =>
+            act(t.id, () => call('adminSetSubscription', { tenantId: t.id, ...patch }));
+          return (
+            <div key={t.id} className="space-y-3 rounded-xl border border-border bg-bg p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate text-lg font-bold">{t.name}</div>
+                  <div className="text-sm text-white/50" dir="ltr">
+                    {t.phone ?? '—'}
+                  </div>
+                  {branchCount[t.id] ? (
+                    <div className="text-xs text-white/50">
+                      {ar.tenants.branches(branchCount[t.id] ?? 0)}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="shrink-0 text-end">
+                  <Badge status={sub.status} label={ar.status[sub.status] ?? sub.status} />
+                  <div className="mt-1 text-xs text-white/40">{ar.period[sub.period]}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-sm">
+                <PlanSelect
+                  value={sub.planId}
+                  plans={plans}
+                  disabled={busy === t.id}
+                  onChange={(planId) => void set({ planId })}
+                />
+                <span className="text-white/50">
+                  {ar.tenants.until} {dateFmt.format(end)}
+                </span>
+              </div>
+              <Actions
+                name={t.name}
+                status={sub.status}
+                end={end}
+                busy={busy === t.id}
+                set={set}
+                full
+              />
+            </div>
+          );
+        })}
+      </div>
+      {/* الشاشات الكبيرة: جدول */}
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-right text-sm">
           <thead className="text-white/50">
             <tr>
@@ -63,11 +119,8 @@ export function Tenants() {
             {list.map((t) => {
               const sub = t.subscription;
               const end = toMillis(sub.currentPeriodEnd);
-              const set = (patch: {
-                status?: SubscriptionStatus;
-                planId?: string;
-                currentPeriodEnd?: number;
-              }) => act(t.id, () => call('adminSetSubscription', { tenantId: t.id, ...patch }));
+              const set = (patch: SetPatch) =>
+                act(t.id, () => call('adminSetSubscription', { tenantId: t.id, ...patch }));
               return (
                 <tr key={t.id} className="border-t border-border">
                   <td className="p-2 font-bold">
@@ -82,60 +135,26 @@ export function Tenants() {
                     {t.phone ?? '—'}
                   </td>
                   <td className="p-2">
-                    <select
-                      className={`${inputClass} !w-28 !py-1`}
+                    <PlanSelect
                       value={sub.planId}
+                      plans={plans}
                       disabled={busy === t.id}
-                      onChange={(e) => void set({ planId: e.target.value })}
-                    >
-                      {Object.entries(plans).map(([id, p]) => (
-                        <option key={id} value={id}>
-                          {p.displayName}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(planId) => void set({ planId })}
+                    />
                   </td>
                   <td className="p-2">
                     <Badge status={sub.status} label={ar.status[sub.status] ?? sub.status} />
                     <span className="ms-1 text-xs text-white/40">{ar.period[sub.period]}</span>
                   </td>
                   <td className="p-2">{dateFmt.format(end)}</td>
-                  <td className="flex flex-wrap gap-1 p-2">
-                    <Button
-                      variant="ghost"
-                      className="!py-1 text-xs"
-                      disabled={busy === t.id}
-                      onClick={() =>
-                        void set({
-                          status: 'active',
-                          currentPeriodEnd: extendPeriodEnd(end, Date.now(), 'monthly'),
-                        })
-                      }
-                    >
-                      {ar.tenants.extendMonth}
-                    </Button>
-                    {sub.status !== 'active' && (
-                      <Button
-                        className="!py-1 text-xs"
-                        disabled={busy === t.id}
-                        onClick={() => void set({ status: 'active' })}
-                      >
-                        {ar.tenants.activate}
-                      </Button>
-                    )}
-                    {sub.status !== 'suspended' && (
-                      <Button
-                        variant="danger"
-                        className="!py-1 text-xs"
-                        disabled={busy === t.id}
-                        onClick={() => {
-                          if (confirm(ar.tenants.confirmSuspend(t.name)))
-                            void set({ status: 'suspended' });
-                        }}
-                      >
-                        {ar.tenants.suspend}
-                      </Button>
-                    )}
+                  <td className="p-2">
+                    <Actions
+                      name={t.name}
+                      status={sub.status}
+                      end={end}
+                      busy={busy === t.id}
+                      set={set}
+                    />
                   </td>
                 </tr>
               );
@@ -144,5 +163,85 @@ export function Tenants() {
         </table>
       </div>
     </Card>
+  );
+}
+
+function PlanSelect({
+  value,
+  plans,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  plans: Record<string, Plan>;
+  disabled: boolean;
+  onChange: (planId: string) => void;
+}) {
+  return (
+    <select
+      className={`${inputClass} !w-28 !py-1`}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {Object.entries(plans).map(([id, p]) => (
+        <option key={id} value={id}>
+          {p.displayName}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Actions({
+  name,
+  status,
+  end,
+  busy,
+  set,
+  full,
+}: {
+  name: string;
+  status: SubscriptionStatus;
+  end: number;
+  busy: boolean;
+  set: (patch: SetPatch) => Promise<void>;
+  /** موبايل: أزرار بعرض الكرت */
+  full?: boolean;
+}) {
+  const size = full ? 'flex-1' : '!py-1 text-xs';
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        variant="ghost"
+        className={size}
+        disabled={busy}
+        onClick={() =>
+          void set({
+            status: 'active',
+            currentPeriodEnd: extendPeriodEnd(end, Date.now(), 'monthly'),
+          })
+        }
+      >
+        {ar.tenants.extendMonth}
+      </Button>
+      {status !== 'active' && (
+        <Button className={size} disabled={busy} onClick={() => void set({ status: 'active' })}>
+          {ar.tenants.activate}
+        </Button>
+      )}
+      {status !== 'suspended' && (
+        <Button
+          variant="danger"
+          className={size}
+          disabled={busy}
+          onClick={() => {
+            if (confirm(ar.tenants.confirmSuspend(name))) void set({ status: 'suspended' });
+          }}
+        >
+          {ar.tenants.suspend}
+        </Button>
+      )}
+    </div>
   );
 }

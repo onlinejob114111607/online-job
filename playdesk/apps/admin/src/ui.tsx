@@ -28,11 +28,23 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
   );
 }
 
-export function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
+export function Stat({
+  label,
+  value,
+  accent,
+  className = '',
+}: {
+  label: string;
+  value: string;
+  accent?: boolean;
+  className?: string;
+}) {
   return (
-    <Card>
-      <div className="text-sm text-white/60">{label}</div>
-      <div className={`mt-1 text-2xl font-extrabold ${accent ? 'text-primary' : ''}`}>{value}</div>
+    <Card className={`!p-3 sm:!p-4 ${accent ? 'border-primary/40 bg-primary/5' : ''} ${className}`}>
+      <div className="text-xs text-white/60 sm:text-sm">{label}</div>
+      <div className={`mt-1 font-extrabold ${accent ? 'text-3xl text-primary' : 'text-2xl'}`}>
+        {value}
+      </div>
     </Card>
   );
 }
