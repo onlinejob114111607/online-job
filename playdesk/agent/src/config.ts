@@ -21,6 +21,17 @@ export const configSchema = z.object({
     })
     .nullable()
     .default(null),
+  /** الشاشات السمارت */
+  tv: z
+    .object({
+      /** منفذ صفحة الشعار على جهاز الوكيل */
+      lockPort: z.number().int().min(1).max(65535).default(8787),
+      /** عنوان جهاز الوكيل على شبكة المحل (افتراضيًا يُكتشف تلقائيًا) */
+      lanHost: z.string().nullable().default(null),
+      /** مسار برنامج adb (لشاشات أندرويد) */
+      adbPath: z.string().default('adb'),
+    })
+    .default({}),
 });
 export type AgentConfig = z.infer<typeof configSchema>;
 
@@ -54,3 +65,6 @@ export function saveConfig(c: AgentConfig): void {
     // ويندوز لا يدعم chmod بنفس الطريقة
   }
 }
+
+/** مفاتيح اقتران الشاشات السمارت (بجانب ملف الإعداد). */
+export const tvTokensPath = (): string => `${configPath().replace(/\.json$/, '')}-tv.json`;

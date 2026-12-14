@@ -5,6 +5,7 @@ import {
   stockItemSchema,
   updateSettingsInput,
   userSchema,
+  LOGOS_BUCKET,
   STAFF_SCREENS,
   MANAGER_SCREENS,
   defaultScreens,
@@ -31,6 +32,7 @@ import {
 } from '../lib/db';
 
 import { callNow } from '../lib/api';
+import { supabase } from '../lib/supabase';
 import { toast } from '../store/toast';
 import {
   Button,
@@ -87,6 +89,65 @@ export function Settings() {
   );
 }
 
+function LogoSetting() {
+  const { tenant, tenantId } = useTenant();
+  const [busy, setBusy] = useState(false);
+  const setLogo = (logoUrl: string | null) =>
+    save(() => updateRow(paths.tenants(), tenantId, { logoUrl }));
+
+  async function upload(file: File) {
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error(ar.logo.tooBig);
+      return;
+    }
+    setBusy(true);
+    try {
+      const path = `${tenantId}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+      const bucket = supabase().storage.from(LOGOS_BUCKET);
+      const { error } = await bucket.upload(path, file, { contentType: file.type });
+      if (error) throw new Error(ar.logo.failed);
+      await setLogo(bucket.getPublicUrl(path).data.publicUrl);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="text-sm text-white/60">{ar.logo.title}</div>
+      <div className="flex items-center gap-3">
+        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-bg">
+          {tenant.logoUrl ? (
+            <img src={tenant.logoUrl} alt="" className="h-full w-full object-contain" />
+          ) : (
+            <span className="text-xs text-white/30">{ar.logo.none}</span>
+          )}
+        </div>
+        <label className="cursor-pointer">
+          <span className="inline-flex min-h-[44px] items-center rounded-xl border border-border px-4 font-bold hover:bg-white/5">
+            {busy ? ar.common.loading : tenant.logoUrl ? ar.logo.change : ar.logo.upload}
+          </span>
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void upload(f);
+            }}
+          />
+        </label>
+        {tenant.logoUrl && <DeleteButton name={ar.logo.title} onDelete={() => setLogo(null)} />}
+      </div>
+      <p className="text-xs text-white/40">{ar.logo.hint}</p>
+    </div>
+  );
+}
+
 function General() {
   const { tenant, tenantId } = useTenant();
   const s = tenant.settings;
@@ -97,7 +158,7 @@ function General() {
   const [dayStart, setDayStart] = useState(s.businessDayStartHour);
   const [warning, setWarning] = useState(s.warningBeforeEndMinutes);
   const [footer, setFooter] = useState(s.receiptFooter);
-  const { can } = useTenant();
+  const { can, isOwner } = useTenant();
   const [ppp, setPpp] = useState<number | null>(s.loyalty.piastersPerPoint);
   const [pph, setPph] = useState(s.loyalty.pointsPerFreeHour);
   const [pHost, setPHost] = useState(s.printer?.host ?? '');
@@ -106,6 +167,7 @@ function General() {
 
   return (
     <Card className="max-w-xl space-y-4">
+      {isOwner && <LogoSetting />}
       <Field label={ar.settings.tenantName}>
         <TextInput value={name} onChange={(e) => setName(e.target.value)} />
       </Field>

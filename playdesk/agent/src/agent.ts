@@ -18,7 +18,10 @@ import {
 import type { ZodType, ZodTypeDef } from 'zod';
 import type { AgentConfig } from './config';
 import { camelRow, connect, signInAgent, type Cloud } from './cloud';
-import { driverFor } from './drivers';
+import { driverFor, fileTokenStore, type TvContext } from './drivers';
+import { defaultTvContext } from './drivers/tvContext';
+import { LockPage, lanAddress } from './lockPage';
+import { tvTokensPath } from './config';
 import { execute } from './executor';
 import { log } from './log';
 import { OfflineGuard } from './offline';
@@ -36,6 +39,16 @@ export async function runAgent(cfg: AgentConfig): Promise<() => Promise<void>> {
   await signInAgent(cloud, cfg);
   log.info(`متصل بالمحل ${tenantId} كوكيل ${agentId}`);
 
+  const lockPage = new LockPage(cfg.tv.lockPort, cfg.tv.lanHost ?? lanAddress());
+  await lockPage.start();
+  const tv: TvContext = {
+    ...defaultTvContext(),
+    lockUrl: () => lockPage.url(),
+    tokens: fileTokenStore(tvTokensPath()),
+    adbPath: cfg.tv.adbPath,
+    warn: (m) => log.error(m),
+  };
+
   const devices = new Map<string, Device>();
   const guard = new OfflineGuard();
   const inFlight = new Set<string>();
@@ -47,7 +60,7 @@ export async function runAgent(cfg: AgentConfig): Promise<() => Promise<void>> {
     const device = devices.get(deviceId);
     if (!device?.controller)
       return { ok: false, attempts: 0, error: 'لم يُضبط جهاز تحكم لهذا الجهاز' };
-    const r = await execute(driverFor(device.controller), action);
+    const r = await execute(driverFor(device.controller, tv), action);
     (r.ok ? log.info : log.error)(`${device.label}: ${action} ${r.ok ? '✓' : `فشل — ${r.error}`}`);
     return r;
   }
@@ -152,6 +165,7 @@ export async function runAgent(cfg: AgentConfig): Promise<() => Promise<void>> {
         if (t) {
           guard.warningMinutes = t.settings.warningBeforeEndMinutes;
           printer = t.settings.printer;
+          void lockPage.setBrand({ name: t.name, logoUrl: t.logoUrl });
         }
       },
     ),
@@ -227,6 +241,7 @@ export async function runAgent(cfg: AgentConfig): Promise<() => Promise<void>> {
     clearInterval(hb);
     clearInterval(tick);
     stops.forEach((s) => s());
+    lockPage.stop();
     await Promise.race([heartbeat(false), new Promise((r) => setTimeout(r, 3_000))]);
     await cloud.removeAllChannels();
     await cloud.auth.signOut();

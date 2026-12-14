@@ -1,4 +1,4 @@
-import type { DeviceController } from '@playdesk/shared';
+import type { DeviceControllerInput as DeviceController } from '@playdesk/shared';
 import { baseUrl, request } from './http';
 import type { Driver } from './types';
 

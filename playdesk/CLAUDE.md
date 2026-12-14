@@ -43,7 +43,7 @@
 | الباك إند | **Supabase**: Postgres (RLS)، Auth، Edge Function واحدة `api` (Deno، TS)، Storage، Realtime، pg_cron. الاستضافة: أي استضافة ملفات ثابتة |
 | التحقق من البيانات | Zod (مشترك بين الواجهة والسيرفر) |
 | الوكيل المحلي | Node.js 22 + TypeScript + `supabase-js` بحساب Auth خاص بالوكيل (دور `agent`، صلاحيات RLS محدودة) — وليس مفتاح `service_role` حتى لا يحمل جهاز المحل مفاتيح المشروع |
-| الهاردوير | Sonoff (Tasmota أو DIY Mode) / ESP32 + Relay (Arduino C++) |
+| الهاردوير | Sonoff (Tasmota أو DIY Mode) / ESP32 + Relay (Arduino C++)، أو الشاشات السمارت مباشرة (أندرويد/سامسونج/LG) |
 | الاختبارات | Vitest للمنطق، وقاعدة Postgres محلية لاختبارات السيرفر وقواعد RLS (`server/test`) |
 
 ### متطلبات عامة
@@ -364,6 +364,18 @@ users (profiles)  + permissions: StaffScreen[] | null # شاشات الموظف 
   أصناف المخزون عبر `deleteStockItem` (سجل تدقيق). الفواتير والتقارير القديمة تبقى بلقطاتها، والأسماء المحذوفة تظهر «عنصر محذوف».
 - `adminDeleteTenant` (الأدمن): يحذف المحل وفروعه وكل بياناته وحسابات موظفيه ووكلائه، بشرط كتابة اسم المحل مطابقًا.
 
+### 5.14 الشاشات السمارت (تحكم بدون قطع كهرباء)
+
+```
+devices.controller.kind   + "android_tv" | "samsung_tv" | "lg_tv"
+devices.controller        + hdmiInput: 1-4 | null           # مدخل البلايستيشن
+                          + lockMode: "logo" | "home"        # افتراضي "home" (الفيش القديمة تُقرأ كما هي)
+tenants.logoUrl           ← رابط عام من Storage bucket "logos" بالمسار {tenantId}/{file} (رفع للمالك فقط)
+```
+
+- نفس الأوامر بلا تغيير: على الشاشات السمارت `power_off` = قفل (شعار المحل أو الواجهة الرئيسية)، و `power_on` = رجوع لـ HDMI.
+- الوكيل يخدم صفحة الشعار محليًا (`:8787/lock`) ويحفظ مفاتيح اقتران سامسونج/LG على جهاز المحل فقط (`agent/README.md`).
+
 ---
 
 ## 6. منطق الحساب (Pricing Engine) — `packages/shared/pricing.ts`
@@ -463,6 +475,9 @@ available ──start──▶ busy(running) ──pause──▶ busy(paused) �
 | Tasmota | `GET http://{host}/cm?cmnd=Power%20On` | `GET http://{host}/cm?cmnd=Power%20Off` |
 | Sonoff DIY (R3) | `POST http://{host}:8081/zeroconf/switch` body `{"deviceid":"","data":{"switch":"on"}}` | نفسه مع `"off"` |
 | ESP32 (الخاص بنا) | `POST http://{host}/power` body `{"on":true}` + هيدر `X-Key` | `{"on":false}` |
+| أندرويد تي في | `adb shell input keyevent KEYCODE_TV_INPUT_HDMI_n` | فتح صفحة الشعار في المتصفح أو `KEYCODE_HOME` |
+| سامسونج (Tizen) | WebSocket `:8002` مفتاح `KEY_HDMIn` | `org.tizen.browser` بصفحة الشعار أو `KEY_HOME` |
+| LG (webOS) | SSAP `:3001` `ssap://tv/switchInput` | `system.launcher/open` بصفحة الشعار أو الواجهة الرئيسية |
 
 ### 9.4 فيرموير ESP32 `firmware/esp32-relay/`
 

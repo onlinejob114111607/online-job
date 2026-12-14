@@ -30,3 +30,5 @@ export type TableName = (typeof tables)[keyof typeof tables];
 
 /** bucket التخزين لصور إثبات التحويل، والمسار داخله {tenantId}/{file} */
 export const PAYMENTS_BUCKET = 'payments';
+/** شعارات المحلات (عام): {tenantId}/{file} */
+export const LOGOS_BUCKET = 'logos';

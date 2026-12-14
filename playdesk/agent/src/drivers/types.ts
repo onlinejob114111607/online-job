@@ -1,4 +1,4 @@
-import type { DeviceController } from '@playdesk/shared';
+import type { DeviceControllerInput as DeviceController } from '@playdesk/shared';
 
 /** واجهة موحدة لكل أنواع الفيش الذكية (القسم 9.3). تتحكم في فيشة الشاشة فقط. */
 export interface Driver {

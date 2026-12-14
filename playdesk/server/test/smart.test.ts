@@ -127,3 +127,48 @@ describe('اقتران الوكيل', () => {
     await expectCode(Smart.pairAgent({ code, version: '1' }), 'deadline-exceeded');
   });
 });
+
+describe('الشاشات السمارت', () => {
+  it('تُحفظ إعدادات الشاشة (المدخل ووضع القفل) وتُقرأ القديمة بالقيم الافتراضية', async () => {
+    const t = await smartTenant();
+    const ps5 = t.devices['PS5 - 1'] as string;
+    const { handle } = await import('../src/index');
+    const { user } = await import('./helpers');
+    const owner = user(t.owner.uid, { role: 'owner', tenantId: t.tenantId, agentId: null });
+    const res = await handle(
+      new Request('http://localhost/api', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: 'setDeviceController',
+          input: {
+            deviceId: ps5,
+            controller: {
+              kind: 'android_tv',
+              host: '192.168.1.60',
+              port: null,
+              deviceKey: null,
+              hdmiInput: 2,
+              lockMode: 'logo',
+            },
+          },
+        }),
+      }),
+      { authenticate: async () => owner },
+    );
+    expect(res.status).toBe(200);
+    expect((await doc('devices', ps5))?.controller).toMatchObject({
+      kind: 'android_tv',
+      hdmiInput: 2,
+      lockMode: 'logo',
+    });
+    // فيشة قديمة بلا الحقول الجديدة ما زالت صالحة
+    const { deviceSchema } = await import('@playdesk/shared');
+    const old = await doc('devices', t.devices['PS4 - 1'] as string);
+    expect(deviceSchema.parse(old).controller).toMatchObject({
+      kind: 'tasmota',
+      lockMode: 'home',
+      hdmiInput: null,
+    });
+  });
+});
