@@ -36,3 +36,8 @@ button {
   direction: ltr;
   unicode-bidi: isolate;
 }
+
+/* مسافة آمنة أسفل الشاشة (آيفون) */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}

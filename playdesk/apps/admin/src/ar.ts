@@ -1,6 +1,7 @@
 /** نصوص لوحة الأدمن (القسم 15: كل النصوص في ملف ترجمة). */
 export const ar = {
   appName: 'PlayDesk — لوحة الأدمن',
+  adminTag: 'أدمن',
   login: {
     title: 'دخول مدير النظام',
     email: 'البريد الإلكتروني',
@@ -19,6 +20,7 @@ export const ar = {
     pastDue: 'متأخرة الدفع',
     suspended: 'موقوفة',
     pending: 'تحويلات بانتظار المراجعة',
+    review: 'راجعها ←',
   },
   status: {
     trial: 'تجريبي',
@@ -45,6 +47,7 @@ export const ar = {
     suspend: 'إيقاف',
     changePlan: 'تغيير الباقة',
     search: 'بحث بالاسم أو الهاتف',
+    until: 'حتى',
     empty: 'لا توجد محلات',
     confirmSuspend: (n: string) => `إيقاف اشتراك «${n}»؟ سيصبح المحل للقراءة فقط.`,
   },
